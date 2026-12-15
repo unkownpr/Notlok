@@ -33,6 +33,7 @@ jobs:
 
   # The app itself only compiles on the systems it runs on.
   build:
+    name: build (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:

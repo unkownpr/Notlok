@@ -84,7 +84,6 @@ pub fn set_app_icon(icon: &[u8]) {
 /// App, Edit and Window menus, with an About panel that carries the icon and the version.
 pub fn install_menu(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu};
-    use tauri::Manager;
 
     set_app_icon(include_bytes!("../icons/icon.icns"));
 

@@ -29,7 +29,7 @@ qa: olc
 	sonuc() { echo "QA: $$1"; }; trap 'sonuc KALDI' ERR; \
 	mkdir -p /tmp/claude-work; \
 	$(RUST) sh -c 'cd src-tauri && cargo test -q -p notlok-core' 2>&1 | tee /tmp/claude-work/notlok-rust.log; \
-	$(NODE) sh -c 'npx vitest run --reporter=dot && npx vite build --logLevel warn' 2>&1 | tee /tmp/claude-work/notlok-node.log; \
+	$(NODE) sh -c 'NO_COLOR=1 npx vitest run --reporter=dot && npx vite build --logLevel warn' 2>&1 | tee /tmp/claude-work/notlok-node.log; \
 	[ ! -f .claude/kanit.py ] || python3 .claude/kanit.py durum; \
 	rust=$$(grep -oE '[0-9]+ passed' /tmp/claude-work/notlok-rust.log | awk '{t+=$$1} END {print t+0}'); \
 	node=$$(grep -oE 'Tests +[0-9]+ passed' /tmp/claude-work/notlok-node.log | grep -oE '[0-9]+' | head -1); \
