@@ -153,6 +153,17 @@ fn importing_adds_only_unknown_ids_and_can_be_repeated() {
 }
 
 #[test]
+fn imported_records_from_the_same_moment_keep_their_order() {
+    let dir = Dir::new("same-moment");
+    let mut history = dir.history();
+    history.put(record("stored", 5, "already here")).unwrap();
+
+    let old = vec![record("first", 5, "one"), record("second", 5, "two")];
+    assert_eq!(history.import(old).unwrap(), 2);
+    assert_eq!(ids(&history), ["stored", "first", "second"]);
+}
+
+#[test]
 fn saving_leaves_one_complete_file() {
     let dir = Dir::new("atomic");
     let mut history = dir.history();

@@ -21,6 +21,8 @@ fn plain_http_is_allowed_only_for_this_machine() {
         "http://localhost.evil.com/v1",
         "http://localhost@evil.com/v1",
         "http://192.168.1.5:11434/v1",
+        "http://[2001:db8::1]/v1",
+        "http://[::]:8080/v1",
     ] {
         assert_eq!(endpoint(remote, "models").unwrap_err(), "insecure_url");
     }
