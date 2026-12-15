@@ -14,40 +14,20 @@ Modern, SEO-optimized single-page website for Notlok.
 
 ## 📋 Sections
 
-1. **Hero** - Eye-catching header with CTA buttons
+1. **Hero** - Eye-catching header with Download (GitHub releases) button
 2. **Features** - 6 key features with icons and descriptions
 3. **How It Works** - 4-step process guide
-4. **Pricing** - Simple pricing card (update price as needed)
-5. **FAQ** - 5 common questions in both languages
-6. **Footer** - Links, contact, developer info
+4. **FAQ** - 7 common questions in both languages
+5. **Footer** - Links, source code, contact, developer info
 
 ## 🔧 Customization
 
-### Update Purchase Links
+### Download and Source Links
 
-Replace `#` with your actual purchase links:
+Download buttons point to the latest GitHub release and the footer links to the source code:
 
-```html
-<!-- Line ~297 (Turkish) -->
-<a href="YOUR_LEMON_SQUEEZY_LINK_TR" class="btn btn-primary tr-only">Şimdi Satın Al</a>
-
-<!-- Line ~298 (English) -->
-<a href="YOUR_LEMON_SQUEEZY_LINK_EN" class="btn btn-primary en-only">Buy Now</a>
-
-<!-- Line ~534 (Pricing Card Turkish) -->
-<a href="YOUR_LEMON_SQUEEZY_LINK_TR" class="btn btn-primary tr-only">Satın Al</a>
-
-<!-- Line ~535 (Pricing Card English) -->
-<a href="YOUR_LEMON_SQUEEZY_LINK_EN" class="btn btn-primary en-only">Buy Now</a>
-```
-
-### Update Price
-
-Replace `$XX` with actual price (Line ~485):
-
-```html
-<span>$49</span>  <!-- or whatever your price is -->
-```
+- Download: `https://github.com/unkownpr/Notlok/releases/latest`
+- Source: `https://github.com/unkownpr/Notlok`
 
 ### Add Images
 
@@ -156,7 +136,7 @@ To add more languages:
 
 ## 📝 License
 
-Proprietary - Part of Notlok project
+MIT - Notlok is free and open source
 
 ---
 

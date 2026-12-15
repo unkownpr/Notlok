@@ -1,0 +1,11 @@
+[package]
+name = "notlok-core"
+version = "3.0.0"
+description = "Notlok logic that needs no hardware: audio mixing, history, AI requests, model catalog"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"

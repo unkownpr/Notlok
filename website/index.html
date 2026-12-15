@@ -9,7 +9,7 @@
     <!-- Primary Meta Tags -->
     <title>Notlok (Beta) - AI Destekli Sesli Not Uygulaması | Yerel Transkripsiyon Yazılımı</title>
     <meta name="title" content="Notlok (Beta) - AI Destekli Sesli Not Uygulaması | Yerel Transkripsiyon Yazılımı">
-    <meta name="description" content="Notlok ile sesli notlarınızı otomatik olarak kaydedin ve AI ile transkript oluşturun. BlackHole gerektirmeden sistem sesini yakalayın. Tamamen yerel, güvenli ve özel. macOS ve Windows için. Şu anda Beta aşamasında.">
+    <meta name="description" content="Notlok ile sesli notlarınızı otomatik olarak kaydedin ve AI ile transkript oluşturun. BlackHole gerektirmeden sistem sesini yakalayın. Ses kaydı ve transkripsiyon cihazınızda yapılır. Tamamen ücretsiz ve açık kaynak (MIT). macOS ve Windows için. Şu anda Beta aşamasında.">
     <meta name="keywords" content="sesli not, transkripsiyon yazılımı, AI transkripsiyon, voice note app, whisper ai, yerel transkripsiyon, sistem ses kaydı, ses kaydı, AI rapor, macOS ses kaydı, Windows ses kaydı, offline transkripsiyon">
     <meta name="author" content="ssilistre.dev">
     <meta name="robots" content="index, follow">
@@ -51,10 +51,12 @@
       "@type": "SoftwareApplication",
       "name": "Notlok",
       "applicationCategory": "BusinessApplication",
-      "operatingSystem": "macOS 10.15+, Windows 10+",
+      "operatingSystem": "macOS 13+, Windows 10/11",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
       "offers": {
         "@type": "Offer",
-        "price": "TBD",
+        "price": "0",
         "priceCurrency": "USD"
       },
       "description": "AI destekli sesli not uygulaması. Sesli notlarınızı otomatik kaydedin ve transkript oluşturun.",
@@ -70,12 +72,12 @@
       },
       "featureList": [
         "Sistem ses yakalama (BlackHole gerektirmez)",
-        "AI Transkripsiyon (Whisper & Parakeet)",
+        "AI Transkripsiyon (Whisper)",
         "AI Rapor Oluşturma",
         "Kayıt Geçmişi",
         "Çoklu Dil Desteği (TR/EN)",
         "Tema Desteği (Açık/Koyu)",
-        "Tamamen Yerel ve Güvenli"
+        "Ücretsiz ve Açık Kaynak (MIT)"
       ]
     }
     </script>
@@ -101,7 +103,6 @@
             --text-gray: #888888;
             --border: #333333;
             --success: #10B981;
-            --warning: #F59E0B;
             --beta: #F59E0B;
         }
         
@@ -182,11 +183,6 @@
         
         :root[data-theme="light"] .step:hover {
             box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
-        }
-        
-        :root[data-theme="light"] .pricing-card {
-            background: white;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
         }
         
         :root[data-theme="light"] .faq-item {
@@ -661,76 +657,6 @@
             line-height: 1.5;
         }
         
-        /* Pricing */
-        .pricing {
-            padding: 8rem 0;
-            background: var(--bg-dark);
-        }
-        
-        .pricing-card {
-            max-width: 500px;
-            margin: 3rem auto 0;
-            background: var(--bg-card);
-            padding: 3rem;
-            border-radius: 16px;
-            border: 1.5px solid var(--border);
-            text-align: center;
-            position: relative;
-        }
-        
-        .pricing-card h3 {
-            color: var(--text-white);
-        }
-        
-        .beta-pricing-badge {
-            position: absolute;
-            top: 1.5rem;
-            right: 1.5rem;
-            background: var(--beta);
-            color: white;
-            font-size: 0.65rem;
-            padding: 0.35rem 0.9rem;
-            border-radius: 20px;
-            font-weight: 700;
-            letter-spacing: 0.8px;
-        }
-        
-        .price {
-            font-size: 4rem;
-            font-weight: 700;
-            color: var(--text-white);
-            margin: 1rem 0;
-        }
-        
-        .price-period {
-            color: var(--text-gray);
-            font-size: 1.2rem;
-        }
-        
-        .features-list {
-            list-style: none;
-            margin: 2rem 0;
-            text-align: left;
-        }
-        
-        .features-list li {
-            padding: 0.75rem 0;
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-            border-bottom: 1px solid var(--border);
-            color: var(--text-gray);
-        }
-        
-        .features-list li:last-child {
-            border-bottom: none;
-        }
-        
-        .check-icon {
-            color: var(--success);
-            font-size: 1.25rem;
-        }
-        
         /* FAQ */
         .faq {
             padding: 8rem 0;
@@ -905,7 +831,6 @@
             
             .features,
             .how-it-works,
-            .pricing,
             .faq {
                 padding: 4rem 0;
             }
@@ -1022,7 +947,6 @@
             <ul class="nav-links">
                 <li><a href="#features" class="tr-only">Özellikler</a><a href="#features" class="en-only">Features</a></li>
                 <li><a href="#how-it-works" class="tr-only">Nasıl Çalışır</a><a href="#how-it-works" class="en-only">How It Works</a></li>
-                <li><a href="#pricing" class="tr-only">Fiyatlandırma</a><a href="#pricing" class="en-only">Pricing</a></li>
                 <li><a href="#faq" class="tr-only">S.S.S</a><a href="#faq" class="en-only">FAQ</a></li>
                 <li class="theme-lang-group">
                     <button class="theme-toggle" onclick="toggleTheme()" title="Toggle Theme">
@@ -1042,10 +966,10 @@
         <div class="container">
             <div class="hero-content fade-in-up">
                 <div class="hero-beta-notice tr-only">
-                    🚀 Şu anda Beta Aşamasında - Özel Fiyatlardan Yararlanın
+                    🚀 Şu anda Beta Aşamasında - Tamamen Ücretsiz ve Açık Kaynak (MIT)
                 </div>
                 <div class="hero-beta-notice en-only">
-                    🚀 Currently in Beta - Take Advantage of Special Pricing
+                    🚀 Currently in Beta - Completely Free and Open Source (MIT)
                 </div>
                 
                 <h1 class="tr-only">Sesli Notlarınızı<br>AI ile Yönetin</h1>
@@ -1053,16 +977,16 @@
                 
                 <p class="hero-subtitle tr-only">
                     AI destekli sesli not uygulaması ile otomatik kayıt, transkripsiyon ve raporlama. 
-                    Tamamen güvenli, verileriniz sadece cihazınızda kalır.
+                    Ses kaydı ve transkripsiyon cihazınızda yapılır. Ücretsiz ve açık kaynak.
                 </p>
                 <p class="hero-subtitle en-only">
                     AI-powered voice note app with automatic recording, transcription and reporting. 
-                    Completely secure, your data stays on your device only.
+                    Recording and transcription happen on your device. Free and open source.
                 </p>
                 
                 <div class="cta-buttons">
-                    <a href="https://eshop.ssilistre.dev/buy/3f17aa6f-a896-442f-9aeb-5ea1e1dcabeb?embed=1&logo=0" class="btn btn-primary lemonsqueezy-button tr-only">Şimdi Satın Al</a>
-                    <a href="https://eshop.ssilistre.dev/buy/3f17aa6f-a896-442f-9aeb-5ea1e1dcabeb?embed=1&logo=0" class="btn btn-primary lemonsqueezy-button en-only">Buy Now</a>
+                    <a href="https://github.com/unkownpr/Notlok/releases/latest" class="btn btn-primary tr-only">İndir</a>
+                    <a href="https://github.com/unkownpr/Notlok/releases/latest" class="btn btn-primary en-only">Download</a>
                     <a href="#how-it-works" class="btn btn-secondary tr-only">Nasıl Çalışır?</a>
                     <a href="#how-it-works" class="btn btn-secondary en-only">How It Works?</a>
                 </div>
@@ -1070,11 +994,11 @@
                 <div class="platforms">
                     <div class="platform-badge">
                         <span>🍎</span>
-                        <span>macOS 10.15+</span>
+                        <span>macOS 13+ (Apple Silicon)</span>
                     </div>
                     <div class="platform-badge">
                         <span>🪟</span>
-                        <span>Windows 10+</span>
+                        <span>Windows 10/11 (64 bit)</span>
                     </div>
                 </div>
             </div>
@@ -1115,10 +1039,10 @@
                     <h3 class="tr-only">AI Transkripsiyon</h3>
                     <h3 class="en-only">AI Transcription</h3>
                     <p class="tr-only">
-                        Whisper ve Parakeet modelleri ile yerel transkripsiyon. İnternet bağlantısı gerektirmez, tamamen offline çalışır.
+                        Whisper modelleri ile cihazda transkripsiyon. Mikrofon ve sistem sesi birlikte kaydedilir, transkript kayıt sürerken yaklaşık 20 saniyelik parçalarla ekrana gelir. macOS'ta GPU (Metal) hızlandırma.
                     </p>
                     <p class="en-only">
-                        Local transcription with Whisper and Parakeet models. No internet required, works completely offline.
+                        On-device transcription with Whisper models. Microphone and system audio are recorded together, and the transcript appears in roughly 20-second chunks while recording. GPU (Metal) acceleration on macOS.
                     </p>
                 </div>
                 
@@ -1127,10 +1051,10 @@
                     <h3 class="tr-only">AI Rapor Oluşturma</h3>
                     <h3 class="en-only">AI Report Generation</h3>
                     <p class="tr-only">
-                        Sesli not özetleri, aksiyon maddeleri ve karar günlükleri otomatik oluşturulur. Notlok AI veya Gemini AI desteği.
+                        Sesli not özetleri, aksiyon maddeleri ve karar günlükleri isteğe bağlı olarak oluşturulur. OpenRouter, Gemini ya da tamamen yerel çalışan Ollama / LM Studio.
                     </p>
                     <p class="en-only">
-                        Automatically generates voice note summaries, action items and decision logs. Notlok AI or Gemini AI support.
+                        Optionally generates voice note summaries, action items and decision logs. OpenRouter, Gemini, or fully local Ollama / LM Studio.
                     </p>
                 </div>
                 
@@ -1139,10 +1063,10 @@
                     <h3 class="tr-only">Tamamen Güvenli</h3>
                     <h3 class="en-only">Completely Secure</h3>
                     <p class="tr-only">
-                        Tüm kayıtlar ve işlemler cihazınızda kalır. Verileriniz internet üzerinden paylaşılmaz. %100 gizlilik garantisi.
+                        Kayıtlar ve transkripsiyon cihazınızda kalır. AI raporu isteyene kadar hiçbir şey gönderilmez; rapor istenirse transkript seçtiğiniz sağlayıcıya gider, yerel sağlayıcıda cihazdan çıkmaz.
                     </p>
                     <p class="en-only">
-                        All recordings and processing stay on your device. Your data is never shared online. 100% privacy guaranteed.
+                        Recordings and transcription stay on your device. Nothing is sent until you ask for an AI report; then the transcript goes to the provider you chose, and with a local provider it never leaves your device.
                     </p>
                 </div>
                 
@@ -1151,10 +1075,10 @@
                     <h3 class="tr-only">Kayıt Geçmişi</h3>
                     <h3 class="en-only">Recording History</h3>
                     <p class="tr-only">
-                        Tüm sesli notlarınız ve AI raporlarınız yerel olarak saklanır. İstediğiniz zaman erişin, düzenleyin veya silin.
+                        Kayıt geçmişiniz cihazınızda saklanır. İstediğiniz zaman erişin, düzenleyin veya silin.
                     </p>
                     <p class="en-only">
-                        All your voice notes and AI reports are stored locally. Access, edit or delete anytime you want.
+                        Your recording history is stored on your device. Access, edit or delete anytime you want.
                     </p>
                 </div>
                 
@@ -1204,21 +1128,21 @@
                 </div>
                 
                 <div class="step tr-only">
-                    <span class="step-icon">🔑</span>
+                    <span class="step-icon">🌍</span>
                     <div class="step-number">2</div>
-                    <h3>Lisans Aktif Et</h3>
+                    <h3>Dil Seç</h3>
                     <p>
-                        Email ve lisans anahtarınızı girin. Anında aktive olur ve kullanmaya başlarsınız.
-                        Tek seferlik işlem!
+                        Türkçe, İngilizce ya da otomatik algılamayı seçin.
+                        Hesap açmak gerekmez!
                     </p>
                 </div>
                 <div class="step en-only">
-                    <span class="step-icon">🔑</span>
+                    <span class="step-icon">🌍</span>
                     <div class="step-number">2</div>
-                    <h3>Activate License</h3>
+                    <h3>Choose Language</h3>
                     <p>
-                        Enter your email and license key. Instantly activated and start using.
-                        One-time process!
+                        Pick Turkish, English or automatic detection.
+                        No account needed!
                     </p>
                 </div>
                 
@@ -1227,8 +1151,8 @@
                     <div class="step-number">3</div>
                     <h3>Model İndir</h3>
                     <p>
-                        AI transkripsiyon için bir model seçin ve indirin. Whisper Base önerilir (142 MB).
-                        Tamamen offline çalışır!
+                        Bir Whisper modeli seçin ve indirin: tiny, base, small, medium, large-v3-turbo (önerilen) veya large-v3.
+                        Transkripsiyon cihazınızda çalışır!
                     </p>
                 </div>
                 <div class="step en-only">
@@ -1236,8 +1160,8 @@
                     <div class="step-number">3</div>
                     <h3>Download Model</h3>
                     <p>
-                        Choose and download a model for AI transcription. Whisper Base recommended (142 MB).
-                        Works completely offline!
+                        Choose and download a Whisper model: tiny, base, small, medium, large-v3-turbo (recommended) or large-v3.
+                        Transcription runs on your device!
                     </p>
                 </div>
                 
@@ -1246,7 +1170,7 @@
                     <div class="step-number">4</div>
                     <h3>Kayda Başla</h3>
                     <p>
-                        "Kayda Başla" butonuna tıklayın. Ses kaydınız bittikten sonra AI transkript ve rapor hazır!
+                        "Kayda Başla" butonuna tıklayın. Transkript kayıt sürerken ekrana gelir.
                         Hızlı ve kolay!
                     </p>
                 </div>
@@ -1255,83 +1179,10 @@
                     <div class="step-number">4</div>
                     <h3>Start Recording</h3>
                     <p>
-                        Click "Start Recording" button. AI transcript and report ready after your recording ends!
+                        Click "Start Recording" button. The transcript appears while you record.
                         Fast and easy!
                     </p>
                 </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Pricing -->
-    <section id="pricing" class="pricing">
-        <div class="container">
-            <div class="section-header">
-                <h2 class="tr-only">Basit Fiyatlandırma</h2>
-                <h2 class="en-only">Simple Pricing</h2>
-                <p class="tr-only">
-                    Yıllık lisans ile tam özellikli Notlok'a erişin. Beta fiyatı ile avantajlı fırsat.
-                </p>
-                <p class="en-only">
-                    Access full-featured Notlok with annual license. Special beta pricing.
-                </p>
-            </div>
-            
-            <div class="pricing-card">
-                <div class="beta-pricing-badge tr-only">BETA FİYATI</div>
-                <div class="beta-pricing-badge en-only">BETA PRICING</div>
-                
-                <div class="price" style="margin: 2rem 0;">
-                    <span style="font-size: 4rem; font-weight: 700; color: var(--text-white);">100₺</span>
-                </div>
-                <p style="color: var(--warning); font-weight: 600; margin-bottom: 2rem; font-size: 0.95rem;">
-                    <span class="tr-only">⚡ Her satın alımda fiyat 10₺ artıyor!</span>
-                    <span class="en-only">⚡ Price increases 10₺ with each purchase!</span>
-                </p>
-                
-                <h3 class="tr-only">Notlok Yıllık Lisans</h3>
-                <h3 class="en-only">Notlok Annual License</h3>
-                
-                <ul class="features-list" style="margin-top: 2rem;">
-                    <li>
-                        <span class="check-icon">✓</span>
-                        <span class="tr-only">1 yıl tam erişim</span>
-                        <span class="en-only">1 year full access</span>
-                    </li>
-                    <li>
-                        <span class="check-icon">✓</span>
-                        <span class="tr-only">Tüm özellikler dahil</span>
-                        <span class="en-only">All features included</span>
-                    </li>
-                    <li>
-                        <span class="check-icon">✓</span>
-                        <span class="tr-only">Beta fiyat avantajı</span>
-                        <span class="en-only">Beta price advantage</span>
-                    </li>
-                    <li>
-                        <span class="check-icon">✓</span>
-                        <span class="tr-only">Sınırsız kayıt</span>
-                        <span class="en-only">Unlimited recordings</span>
-                    </li>
-                    <li>
-                        <span class="check-icon">✓</span>
-                        <span class="tr-only">AI rapor oluşturma</span>
-                        <span class="en-only">AI report generation</span>
-                    </li>
-                    <li>
-                        <span class="check-icon">✓</span>
-                        <span class="tr-only">macOS ve Windows desteği</span>
-                        <span class="en-only">macOS and Windows support</span>
-                    </li>
-                    <li>
-                        <span class="check-icon">✓</span>
-                        <span class="tr-only">Email desteği</span>
-                        <span class="en-only">Email support</span>
-                    </li>
-                </ul>
-                
-                <a href="https://eshop.ssilistre.dev/buy/3f17aa6f-a896-442f-9aeb-5ea1e1dcabeb?embed=1&logo=0" class="btn btn-primary lemonsqueezy-button tr-only" style="width: 100%; text-align: center;">Satın Al</a>
-                <a href="https://eshop.ssilistre.dev/buy/3f17aa6f-a896-442f-9aeb-5ea1e1dcabeb?embed=1&logo=0" class="btn btn-primary lemonsqueezy-button en-only" style="width: 100%; text-align: center;">Buy Now</a>
             </div>
         </div>
     </section>
@@ -1367,8 +1218,8 @@
                     </div>
                     <div class="faq-answer">
                         <p>
-                            Sadece lisans aktivasyonu ve AI rapor oluşturma için internet gereklidir. 
-                            Transkripsiyon tamamen offline çalışır ve verileriniz cihazınızdan ayrılmaz.
+                            Transkripsiyon cihazınızda çalışır; model indirmek ve OpenRouter ya da Gemini ile AI raporu almak için internet gerekir. 
+                            Ollama veya LM Studio kullanırsanız rapor da yerelde üretilir.
                         </p>
                     </div>
                 </div>
@@ -1381,7 +1232,7 @@
                     <div class="faq-answer">
                         <p>
                             Whisper Tiny: 75 MB, Base: 142 MB, Small: 466 MB, Medium: 1.5 GB, Large V3: 3.1 GB. 
-                            İhtiyacınıza göre seçebilirsiniz. Başlangıç için Whisper Base önerilir.
+                            İhtiyacınıza göre seçebilirsiniz. Whisper large-v3-turbo de mevcuttur ve önerilir.
                         </p>
                     </div>
                 </div>
@@ -1393,8 +1244,8 @@
                     </div>
                     <div class="faq-answer">
                         <p>
-                            Kesinlikle! Tüm kayıtlar, transkriptler ve AI işlemleri yerel cihazınızda gerçekleşir. 
-                            Verileriniz internet üzerinden hiçbir zaman paylaşılmaz veya yüklenmez.
+                            Ses kaydı, transkripsiyon ve kayıt geçmişi cihazınızda kalır. AI raporu isterseniz transkript 
+                            seçtiğiniz sağlayıcıya (OpenRouter, Gemini) gönderilir; Ollama veya LM Studio ile cihazdan çıkmaz.
                         </p>
                     </div>
                 </div>
@@ -1406,21 +1257,21 @@
                     </div>
                     <div class="faq-answer">
                         <p>
-                            Arayüz Türkçe ve İngilizce dillerini destekler. Transkripsiyon için Whisper modelleri 
-                            99+ dili destekler. Otomatik dil algılama veya manuel seçim yapabilirsiniz.
+                            Arayüz ve transkripsiyon Türkçe ve İngilizce dillerini destekler. 
+                            Otomatik dil algılama veya manuel seçim yapabilirsiniz.
                         </p>
                     </div>
                 </div>
                 
                 <div class="faq-item tr-only">
                     <div class="faq-question" onclick="toggleFaq(this)">
-                        <span>Yıllık lisans nasıl çalışıyor?</span>
+                        <span>Notlok ücretsiz mi?</span>
                         <span class="faq-icon">▼</span>
                     </div>
                     <div class="faq-answer">
                         <p>
-                            Yıllık lisans ile 1 yıl boyunca tüm özelliklere tam erişim sağlarsınız. Beta döneminde 
-                            özel fiyatlardan yararlanabilirsiniz. Lisans süresi dolmadan yenileme hatırlatması alırsınız.
+                            Evet. Notlok tamamen ücretsiz ve açık kaynaktır (MIT lisansı). Hesap, lisans ya da 
+                            kayıt süresi sınırı yoktur. Kaynak kodu GitHub'da: github.com/unkownpr/Notlok
                         </p>
                     </div>
                 </div>
@@ -1433,8 +1284,7 @@
                     <div class="faq-answer">
                         <p>
                             Notlok şu anda beta aşamasında. Bu, yazılımın aktif geliştirildiği ve yeni özellikler 
-                            eklendiği anlamına gelir. Beta kullanıcıları özel fiyatlardan yararlanır ve ürünün 
-                            gelişimine katkıda bulunur.
+                            eklendiği anlamına gelir. Hata bildirimi ve katkı için GitHub deposu açıktır.
                         </p>
                     </div>
                 </div>
@@ -1460,8 +1310,8 @@
                     </div>
                     <div class="faq-answer">
                         <p>
-                            Internet is only required for license activation and AI report generation. 
-                            Transcription works completely offline and your data never leaves your device.
+                            Transcription runs on your device; internet is needed to download models and for AI reports via OpenRouter or Gemini. 
+                            With Ollama or LM Studio the report is generated locally too.
                         </p>
                     </div>
                 </div>
@@ -1474,7 +1324,7 @@
                     <div class="faq-answer">
                         <p>
                             Whisper Tiny: 75 MB, Base: 142 MB, Small: 466 MB, Medium: 1.5 GB, Large V3: 3.1 GB. 
-                            You can choose according to your needs. Whisper Base is recommended for starters.
+                            You can choose according to your needs. Whisper large-v3-turbo is also available and recommended.
                         </p>
                     </div>
                 </div>
@@ -1486,8 +1336,8 @@
                     </div>
                     <div class="faq-answer">
                         <p>
-                            Absolutely! All recordings, transcripts and AI processing happen on your local device. 
-                            Your data is never shared or uploaded over the internet.
+                            Audio recording, transcription and recording history stay on your device. If you request an AI report, the transcript 
+                            is sent to the provider you chose (OpenRouter, Gemini); with Ollama or LM Studio it never leaves your device.
                         </p>
                     </div>
                 </div>
@@ -1499,7 +1349,7 @@
                     </div>
                     <div class="faq-answer">
                         <p>
-                            Interface supports Turkish and English. For transcription, Whisper models support 99+ languages. 
+                            Interface and transcription support Turkish and English. 
                             You can use automatic language detection or manual selection.
                         </p>
                     </div>
@@ -1507,13 +1357,13 @@
                 
                 <div class="faq-item en-only">
                     <div class="faq-question" onclick="toggleFaq(this)">
-                        <span>How does annual license work?</span>
+                        <span>Is Notlok free?</span>
                         <span class="faq-icon">▼</span>
                     </div>
                     <div class="faq-answer">
                         <p>
-                            With annual license, you get full access to all features for 1 year. During beta period, 
-                            you can benefit from special pricing. You'll receive renewal reminders before license expires.
+                            Yes. Notlok is completely free and open source (MIT license). There is no account, license, 
+                            or recording time limit. Source code is on GitHub: github.com/unkownpr/Notlok
                         </p>
                     </div>
                 </div>
@@ -1526,8 +1376,7 @@
                     <div class="faq-answer">
                         <p>
                             Notlok is currently in beta stage. This means the software is actively being developed and 
-                            new features are being added. Beta users benefit from special pricing and contribute to 
-                            product development.
+                            new features are being added. You can report bugs and contribute on the GitHub repository.
                         </p>
                     </div>
                 </div>
@@ -1542,10 +1391,10 @@
                 <div class="footer-section">
                     <h4>Notlok</h4>
                     <p class="tr-only">
-                        AI destekli sesli not uygulaması. Tamamen güvenli ve özel.
+                        AI destekli sesli not uygulaması. Ücretsiz ve açık kaynak (MIT).
                     </p>
                     <p class="en-only">
-                        AI-powered voice note app. Completely secure and private.
+                        AI-powered voice note app. Free and open source (MIT).
                     </p>
                 </div>
                 
@@ -1554,8 +1403,8 @@
                     <h4 class="en-only">Product</h4>
                     <ul class="footer-links">
                         <li><a href="#features" class="tr-only">Özellikler</a><a href="#features" class="en-only">Features</a></li>
-                        <li><a href="#pricing" class="tr-only">Fiyatlandırma</a><a href="#pricing" class="en-only">Pricing</a></li>
-                        <li><a href="#" class="tr-only">İndir</a><a href="#" class="en-only">Download</a></li>
+                        <li><a href="https://github.com/unkownpr/Notlok/releases/latest" class="tr-only">İndir</a><a href="https://github.com/unkownpr/Notlok/releases/latest" class="en-only">Download</a></li>
+                        <li><a href="https://github.com/unkownpr/Notlok" class="tr-only">Kaynak Kod</a><a href="https://github.com/unkownpr/Notlok" class="en-only">Source Code</a></li>
                         <li><a href="#" class="tr-only">Dokümantasyon</a><a href="#" class="en-only">Documentation</a></li>
                     </ul>
                 </div>
@@ -1733,16 +1582,13 @@
         }, observerOptions);
         
         // Observe all feature cards, steps, and sections
-        document.querySelectorAll('.feature-card, .step, .pricing-card, .faq-item').forEach(el => {
+        document.querySelectorAll('.feature-card, .step, .faq-item').forEach(el => {
             el.style.opacity = '0';
             el.style.transform = 'translateY(30px)';
             el.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
             observer.observe(el);
         });
     </script>
-    
-    <!-- Lemon Squeezy Script -->
-    <script src="https://assets.lemonsqueezy.com/lemon.js" defer></script>
 </body>
 </html>
 

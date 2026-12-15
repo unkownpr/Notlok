@@ -6,7 +6,7 @@
     <key>com.apple.security.app-sandbox</key>
     <true/>
 
-    <!-- Outgoing network connections (model downloads, OpenRouter, Gemini APIs) -->
+    <!-- Outgoing network connections (model downloads, AI report endpoints, update check) -->
     <key>com.apple.security.network.client</key>
     <true/>
 

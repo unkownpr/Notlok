@@ -1,242 +1,153 @@
+import AVFoundation
+import AppKit
+import CoreMedia
 import Foundation
 import ScreenCaptureKit
-import AVFoundation
-import CoreMedia
-import AppKit
 
-/// Sets NSApplication.shared.applicationIconImage from raw PNG/ICNS bytes.
-/// Must be called from the main thread.
-@_cdecl("sc_set_app_icon")
-public func sc_set_app_icon(_ data: UnsafePointer<UInt8>, _ length: Int32) {
-    let bytes = Data(bytes: data, count: Int(length))
-    if let image = NSImage(data: bytes) {
-        NSApplication.shared.applicationIconImage = image
+/// Receives 16 kHz mono Float32 samples: pointer, count, and the context given at start.
+public typealias SampleCallback = @convention(c) (UnsafePointer<Float>, Int32, UnsafeMutableRawPointer?) -> Void
+
+/// System audio through ScreenCaptureKit. One capture at a time.
+private final class AudioCapture: NSObject, SCStreamOutput, SCStreamDelegate {
+    static let shared = AudioCapture()
+
+    private let lock = NSLock()
+    private var callback: SampleCallback?
+    private var context: UnsafeMutableRawPointer?
+    private var stream: SCStream?
+
+    func start(_ callback: @escaping SampleCallback, _ context: UnsafeMutableRawPointer?) async throws {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        guard let display = content.displays.first else {
+            throw NSError(domain: "Notlok", code: 1)
+        }
+
+        // Audio only; the video frame is kept as small as the API allows.
+        let configuration = SCStreamConfiguration()
+        configuration.width = 2
+        configuration.height = 2
+        configuration.capturesAudio = true
+        configuration.sampleRate = 16000
+        configuration.channelCount = 1
+        configuration.excludesCurrentProcessAudio = true
+
+        let stream = SCStream(
+            filter: SCContentFilter(display: display, excludingWindows: []),
+            configuration: configuration,
+            delegate: self)
+        try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: DispatchQueue(label: "notlok.audio"))
+        set(callback, context, stream)
+        do {
+            try await stream.startCapture()
+        } catch {
+            set(nil, nil, nil)
+            throw error
+        }
     }
-}
 
-// Global state for the capture
-private var captureStream: SCStream?
-private var audioBuffer: UnsafeMutablePointer<Float>?
-private var bufferSize: Int = 0
-private var bufferIndex: Int = 0
-private let bufferLock = NSLock()
+    func stop() async {
+        try? await current()?.stopCapture()
+        // Taking the lock waits for a callback that is still running.
+        set(nil, nil, nil)
+    }
 
-// Delegate class
-class AudioCaptureDelegate: NSObject, SCStreamDelegate, SCStreamOutput {
+    private func current() -> SCStream? {
+        lock.lock()
+        defer { lock.unlock() }
+        return stream
+    }
+
+    private func set(_ callback: SampleCallback?, _ context: UnsafeMutableRawPointer?, _ stream: SCStream?) {
+        lock.lock()
+        self.callback = callback
+        self.context = context
+        self.stream = stream
+        lock.unlock()
+    }
+
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .audio else { return }
 
-        // Get audio buffer list
         var blockBuffer: CMBlockBuffer?
-        var audioBufferList = AudioBufferList()
-        var audioBufferListSize = MemoryLayout<AudioBufferList>.size
-
+        var list = AudioBufferList()
         let status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
             sampleBuffer,
             bufferListSizeNeededOut: nil,
-            bufferListOut: &audioBufferList,
-            bufferListSize: audioBufferListSize,
+            bufferListOut: &list,
+            bufferListSize: MemoryLayout<AudioBufferList>.size,
             blockBufferAllocator: nil,
             blockBufferMemoryAllocator: nil,
             flags: 0,
-            blockBufferOut: &blockBuffer
-        )
+            blockBufferOut: &blockBuffer)
+        guard status == noErr, let data = list.mBuffers.mData else { return }
+        let count = Int32(Int(list.mBuffers.mDataByteSize) / MemoryLayout<Float>.size)
 
-        guard status == noErr else {
-            #if DEBUG
-            print("⚠️ Failed to get audio buffer: \(status)")
-            #endif
-            return 
-        }
-
-        // Get the audio data
-        let audioBuffer = audioBufferList.mBuffers
-        guard let data = audioBuffer.mData else {
-            #if DEBUG
-            print("⚠️ No audio data in buffer")
-            #endif
-            return 
-        }
-
-        let floatCount = Int(audioBuffer.mDataByteSize) / MemoryLayout<Float>.size
-        let floatPtr = data.assumingMemoryBound(to: Float.self)
-
-        AudioCapture.bufferLock.lock()
-        defer { AudioCapture.bufferLock.unlock() }
-
-        guard let buffer = AudioCapture.audioBuffer else {
-            #if DEBUG
-            print("⚠️ AudioCapture.audioBuffer is nil")
-            #endif
-            return 
-        }
-
-        let startIndex = AudioCapture.bufferIndex
-        for i in 0..<floatCount {
-            if AudioCapture.bufferIndex < AudioCapture.bufferSize {
-                buffer[AudioCapture.bufferIndex] = floatPtr[i]
-                AudioCapture.bufferIndex += 1
-            } else {
-                #if DEBUG
-                print("⚠️ Buffer overflow! Stopping at \(AudioCapture.bufferIndex)/\(AudioCapture.bufferSize)")
-                #endif
-                break
-            }
-        }
-        
-        #if DEBUG
-        if AudioCapture.bufferIndex > startIndex {
-            print("✅ System audio: added \(AudioCapture.bufferIndex - startIndex) samples (total: \(AudioCapture.bufferIndex))")
-        }
-        #endif
-    }
-
-    func stream(_ stream: SCStream, didStopWithError error: Error) {
-        #if DEBUG
-        print("Stream stopped with error: \(error.localizedDescription)")
-        #endif
+        lock.lock()
+        defer { lock.unlock() }
+        callback?(data.assumingMemoryBound(to: Float.self), count, context)
     }
 }
 
-// Singleton for state management
-class AudioCapture {
-    static var audioBuffer: UnsafeMutablePointer<Float>?
-    static var bufferSize: Int = 0
-    static var bufferIndex: Int = 0
-    static let bufferLock = NSLock()
-
-    static let delegate = AudioCaptureDelegate()
-    static var stream: SCStream?
-}
-
-// C-compatible functions
-@_cdecl("sc_audio_capture_start")
-public func sc_audio_capture_start(buffer: UnsafeMutablePointer<Float>, size: Int32) -> Bool {
-    AudioCapture.audioBuffer = buffer
-    AudioCapture.bufferSize = Int(size)
-    AudioCapture.bufferIndex = 0
-
-    let semaphore = DispatchSemaphore(value: 0)
-    var success = false
-
+/// Runs async work from a synchronous C entry point and waits for it.
+private func wait(_ work: @escaping () async -> Bool) -> Bool {
+    final class Outcome: @unchecked Sendable { var value = false }
+    let outcome = Outcome()
+    let done = DispatchSemaphore(value: 0)
     Task {
-        do {
-            // Get shareable content
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-
-            guard let display = content.displays.first else {
-                #if DEBUG
-                print("No display found")
-                #endif
-                semaphore.signal()
-                return
-            }
-
-            // Create filter
-            let filter = SCContentFilter(display: display, excludingWindows: [])
-
-            // Configure stream for audio only
-            let config = SCStreamConfiguration()
-            config.width = 2
-            config.height = 2
-            config.capturesAudio = true
-            config.sampleRate = 16000
-            config.channelCount = 1
-            config.excludesCurrentProcessAudio = true
-            
-            #if DEBUG
-            print("📺 Display found: \(display.displayID)")
-            print("🎤 Capturing system audio at 16kHz, mono")
-            print("📊 Buffer size: \(size) samples")
-            #endif
-
-            // Create and start stream
-            let stream = SCStream(filter: filter, configuration: config, delegate: AudioCapture.delegate)
-            try stream.addStreamOutput(AudioCapture.delegate, type: .audio, sampleHandlerQueue: DispatchQueue(label: "audio.capture"))
-            try await stream.startCapture()
-
-            AudioCapture.stream = stream
-            success = true
-            #if DEBUG
-            print("ScreenCaptureKit audio capture started")
-            #endif
-        } catch {
-            #if DEBUG
-            print("Failed to start capture: \(error.localizedDescription)")
-            #endif
-        }
-        semaphore.signal()
+        outcome.value = await work()
+        done.signal()
     }
-
-    semaphore.wait()
-    return success
+    done.wait()
+    return outcome.value
 }
 
+/// Starts system audio capture. Returns false when macOS refuses, usually because
+/// Screen Recording permission is missing.
+@_cdecl("sc_audio_capture_start")
+public func sc_audio_capture_start(_ callback: @escaping SampleCallback, _ context: UnsafeMutableRawPointer?) -> Bool {
+    wait {
+        do {
+            try await AudioCapture.shared.start(callback, context)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
+/// Stops capture. No callback runs after this returns.
 @_cdecl("sc_audio_capture_stop")
 public func sc_audio_capture_stop() {
-    guard let stream = AudioCapture.stream else { return }
-
-    let semaphore = DispatchSemaphore(value: 0)
-
-    Task {
-        do {
-            try await stream.stopCapture()
-            #if DEBUG
-            print("ScreenCaptureKit audio capture stopped")
-            #endif
-        } catch {
-            #if DEBUG
-            print("Failed to stop capture: \(error.localizedDescription)")
-            #endif
-        }
-        semaphore.signal()
+    _ = wait {
+        await AudioCapture.shared.stop()
+        return true
     }
-
-    semaphore.wait()
-    AudioCapture.stream = nil
 }
 
-@_cdecl("sc_audio_capture_get_samples")
-public func sc_audio_capture_get_samples() -> Int32 {
-    AudioCapture.bufferLock.lock()
-    defer { AudioCapture.bufferLock.unlock() }
-    return Int32(AudioCapture.bufferIndex)
-}
-
-// Permission check functions
 @_cdecl("sc_check_screen_recording_permission")
 public func sc_check_screen_recording_permission() -> Bool {
-    if #available(macOS 11.0, *) {
-        return CGPreflightScreenCaptureAccess()
-    }
-    return true
+    CGPreflightScreenCaptureAccess()
 }
 
 @_cdecl("sc_request_screen_recording_permission")
 public func sc_request_screen_recording_permission() -> Bool {
-    if #available(macOS 11.0, *) {
-        return CGRequestScreenCaptureAccess()
-    }
-    return true
+    CGRequestScreenCaptureAccess()
 }
 
+/// 1 granted, 0 not asked yet, -1 denied.
 @_cdecl("sc_check_microphone_permission")
 public func sc_check_microphone_permission() -> Int32 {
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
-    case .authorized:
-        return 1
-    case .notDetermined:
-        return 0
-    case .denied, .restricted:
-        return -1
-    @unknown default:
-        return -1
+    case .authorized: return 1
+    case .notDetermined: return 0
+    default: return -1
     }
 }
 
-@_cdecl("sc_request_microphone_permission")
-public func sc_request_microphone_permission(callback: @escaping @convention(c) (Bool) -> Void) {
-    AVCaptureDevice.requestAccess(for: .audio) { granted in
-        callback(granted)
+/// Sets the Dock and About panel icon from PNG or ICNS bytes.
+@_cdecl("sc_set_app_icon")
+public func sc_set_app_icon(_ data: UnsafePointer<UInt8>, _ length: Int32) {
+    if let image = NSImage(data: Data(bytes: data, count: Int(length))) {
+        NSApplication.shared.applicationIconImage = image
     }
 }

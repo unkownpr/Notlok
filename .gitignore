@@ -35,3 +35,7 @@ php web api/
 # Large model files (download separately)
 src-tauri/models/*.bin
 src-tauri/target/
+
+# Local work areas
+plans/
+.wt/
