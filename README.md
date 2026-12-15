@@ -1,218 +1,139 @@
-# 🎙️ Notlok
-
-**Real-time audio transcription app powered by Whisper AI**
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![GitHub release](https://img.shields.io/github/v/release/unkownpr/Notlok)](https://github.com/unkownpr/Notlok/releases)
-[![Build Status](https://github.com/unkownpr/Notlok/actions/workflows/build.yml/badge.svg)](https://github.com/unkownpr/Notlok/actions)
-[![GitHub stars](https://img.shields.io/github/stars/unkownpr/Notlok?style=social)](https://github.com/unkownpr/Notlok)
-
-Notlok is an **open-source** cross-platform desktop application that provides real-time audio transcription with support for multiple languages, AI-powered meeting summaries, and advanced audio device management.
-
 <div align="center">
-  <img src="public/icon.png" alt="Notlok Icon" width="200"/>
+
+<img src="public/icon.png" width="96" alt="Notlok icon" />
+
+# Notlok
+
+**Voice notes, written down on your own computer.**
+
+Record a meeting or a lecture, read the transcript while it is still running,<br />
+and turn it into a summary with the AI model you choose.
+
+[![Build](https://github.com/unkownpr/Notlok/actions/workflows/build.yml/badge.svg)](https://github.com/unkownpr/Notlok/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/unkownpr/Notlok)](https://github.com/unkownpr/Notlok/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey)
+
+**English** · [Türkçe](README.tr.md)
+
 </div>
 
-> **🎉 NOW OPEN SOURCE!**  
-> Notlok is open-source under the MIT License.  
-> Free version available with premium features via license!
+<p align="center">
+  <img src="docs/record-en.jpg" width="49%" alt="Recording with the live transcript" />
+  <img src="docs/history-en.jpg" width="49%" alt="A saved recording with its AI report" />
+</p>
 
-## 💎 Freemium Model
+## Why Notlok
 
-**Free Forever:**
-- ✅ Real-time transcription (up to 1 minute per recording)
-- ✅ Multi-language support
-- ✅ Device selection
-- ✅ Theme support
-- ✅ Open source code
+- **Your audio stays with you.** Speech is recognised by [Whisper](https://github.com/ggerganov/whisper.cpp) on your machine. No account, no cloud, no upload.
+- **Both sides of a call.** The microphone and the system audio are recorded together, in order.
+- **Text while you talk.** The transcript grows about every 20 seconds, during the recording.
+- **Reports on your terms.** Summaries come from any OpenAI-compatible server: OpenRouter, Google Gemini, or a local Ollama or LM Studio that never leaves your computer.
+- **Nothing gets lost.** A recording is saved after every transcribed part.
+- **Free and open source.** MIT licensed. Turkish and English interface, light and dark theme.
 
-**Premium Features** (License Required):
-- 🔓 **Unlimited recording time** - Record as long as you need
-- 🔓 **Recording history** - Access all your past transcriptions
-- 🔓 **AI-powered reports** - Generate meeting summaries with AI
-- 🔓 **Auto-updates** - Get the latest features automatically
+## Install
 
-**Get Premium License**: [notlok.app](https://notlok.app)
+Download the installer from the [latest release](https://github.com/unkownpr/Notlok/releases/latest).
 
-## ✨ Features
+| System | File |
+| --- | --- |
+| macOS 13 or newer, Apple Silicon | `.dmg` |
+| Windows 10 / 11, 64-bit | `.msi` or `.exe` |
 
-### Free Features (Always Available)
-- 🎯 **Real-time Transcription** - Up to 1 minute per recording
-- 🌍 **Multi-language Support** - Turkish, English, and auto-detection
-- 🎤 **Advanced Audio Capture** - Both microphone and system audio
-- 🔊 **Device Selection** - Choose your preferred input/output devices
-- 🎨 **Theme Support** - Light, dark, and system themes
-- 🌐 **Open Source** - MIT Licensed, fork and modify as you wish!
+The macOS build is not notarized by Apple. If macOS says the app is damaged, run this once:
 
-### Premium Features (License Required)
-- ⏱️ **Unlimited Recording** - No time limits
-- 📝 **Recording History** - Save and review all transcriptions
-- 🤖 **AI Reports** - Generate meeting summaries with AI
-- 🔄 **Auto-updates** - Always get the latest features
-
-## 🎉 Why Open Source?
-
-We believe in the power of community and transparency! By open-sourcing Notlok, we aim to:
-
-- 📚 **Empower Developers** - Learn from real-world Tauri + Rust + React code
-- 🤝 **Build Together** - Community-driven improvements and features
-- 🌍 **Accessibility** - Free tier available for everyone
-- 🔒 **Transparency** - See exactly how your audio data is processed (locally!)
-- 💡 **Innovation** - Enable others to build upon and improve the foundation
-- 💰 **Sustainable** - Freemium model supports continued development
-
-**Privacy First**: All transcription happens locally on your device. No cloud processing, no data collection.
-
-**Business Model**: Free tier with premium features. Premium licenses support ongoing development and maintenance.
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- macOS 13.0+ (Apple Silicon M1/M2/M3/M4)
-- Windows 10/11 (64-bit)
-- Microphone and/or system audio access
-
-### Installation
-
-1. Download the latest release from [Releases](https://github.com/unkownpr/Notlok/releases)
-2. Install the app:
-   - **macOS**: Open the `.dmg` file and drag to Applications
-   - **Windows**: Run the `.msi` installer
-3. Launch Notlok
-4. Grant microphone and screen recording permissions
-5. Download your preferred Whisper model
-6. Start recording! 🎉
-
-**Free version works immediately - no credit card required!**
-
-Want unlimited features? Get a premium license at [notlok.app](https://notlok.app)
-
-## 🛠️ Development
-
-### Setup
-
-```bash
-# Clone the repository
-git clone https://github.com/unkownpr/Notlok.git
-cd Notlok
-
-# Install dependencies
-npm install
-
-# Run in development mode
-npm run tauri dev
+```sh
+xattr -cr /Applications/Notlok.app
 ```
 
-### Build
+## How it works
 
-```bash
-# Build for your current platform
-npm run tauri build
+1. **Pick a model.** On first start Notlok offers to download a speech recognition model.
+2. **Press record.** The text appears while you speak. On macOS, system audio needs the Screen Recording permission.
+3. **Create a report** (optional). Choose a server and a model in Settings, then press *Create report* on any recording.
 
-# For multi-platform builds, see GITHUB_ACTIONS_GUIDE.md
+## Models
+
+| Model | Download | |
+| --- | --- | --- |
+| Tiny | 77 MB | A quick try on a slow computer. |
+| Base | 147 MB | |
+| Small | 487 MB | |
+| Large v3 Turbo (quantized) | 574 MB | **Recommended.** The turbo model at a third of its size. |
+| Medium | 1.5 GB | |
+| Large v3 Turbo | 1.6 GB | |
+| Large v3 | 3.1 GB | The most accurate, and the slowest. |
+
+Models come from [ggerganov/whisper.cpp on Hugging Face](https://huggingface.co/ggerganov/whisper.cpp) and are kept in the app's data folder.
+
+## AI reports
+
+| Server | Address | API key |
+| --- | --- | --- |
+| OpenRouter | `https://openrouter.ai/api/v1` | required |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | required |
+| Ollama (local) | `http://localhost:11434/v1` | not needed |
+| LM Studio (local) | `http://localhost:1234/v1` | not needed |
+
+Any other server that speaks the OpenAI chat completions API can be typed in.
+
+## Privacy
+
+| | Where it goes |
+| --- | --- |
+| Audio | Nowhere. It is transcribed in memory and never written to disk. |
+| Transcripts and reports | A file in the app's data folder on your computer. |
+| API keys | The system keychain (macOS Keychain, Windows Credential Manager). |
+| A transcript you ask a report for | The server you chose, over https. Plain `http` is accepted only for a server on the same computer. |
+
+Besides that, Notlok downloads the models you pick from Hugging Face, asks the AI server you set up for its model list, and asks GitHub whether a newer version exists.
+
+## Development
+
+You need Node.js 22 and stable Rust. On macOS also the Xcode command line tools; on Windows the MSVC build tools, CMake and LLVM.
+
+```sh
+npm ci
+npm run tauri dev      # run the app
+npm run tauri build    # build the installer
 ```
 
-## 📦 Project Structure
+### Checks
 
-```
-notlok/
-├── src/                    # React frontend
-│   ├── App.tsx            # Main application
-│   ├── App.css            # Styles
-│   └── utils/             # Utilities
-├── src-tauri/             # Rust backend
-│   ├── src/
-│   │   ├── audio_capture/ # Audio recording
-│   │   ├── transcription/ # Whisper integration
-│   │   └── lib.rs         # Main Tauri code
-│   └── swift/             # macOS Swift code
-└── .github/workflows/     # CI/CD automation
+```sh
+make qa                 # everything in Docker, nothing installed on your machine
+make qa RUST= NODE=     # the same with your local Rust and Node
 ```
 
-## 🛠️ Tech Stack
+`make qa` runs the formatters, Clippy, the type check, Biome and all tests, then builds the interface. `make olc` is the quick half of it, without the tests.
 
-- **Frontend**: React 18 + TypeScript + Vite
-- **Backend**: Rust (Tauri 2.x)
-- **Audio Processing**: Whisper.cpp, Parakeet TDT
-- **macOS Integration**: Swift (ScreenCaptureKit, AVFoundation)
-- **AI Integration**: Gemini API, Custom AI API
-- **Build System**: GitHub Actions (Multi-platform CI/CD)
-- **UI/UX**: Custom CSS with Dark/Light theme support
+### Layout
 
-## 🗺️ Roadmap
+```
+src/                  interface (React + TypeScript)
+tests/                interface tests (Vitest)
+src-tauri/core/       logic without hardware: audio mixing, history, AI requests, model list
+src-tauri/core/tests/ its tests
+src-tauri/src/        the Tauri app: commands, audio capture, macOS bridge
+src-tauri/swift/      system audio capture on macOS (ScreenCaptureKit)
+```
 
-- [x] Real-time transcription
-- [x] Multi-language support
-- [x] AI meeting summaries
-- [x] Auto-update system
-- [x] Open source release! 🎉
-- [ ] Linux support
-- [ ] More language models (Distil-Whisper, Faster-Whisper)
-- [ ] Custom vocabulary support
-- [ ] Real-time translation
-- [ ] Plugins/Extensions system
-- [ ] Mobile companion app
+The `core` crate depends on neither audio devices nor Tauri, so its tests run anywhere. The app crate around it compiles only on a system with the right audio stack; GitHub Actions builds it on macOS and Windows for every pull request.
 
-**Want to contribute?** Check the [Issues](https://github.com/unkownpr/Notlok/issues) page!
+### Releasing
 
-## 🤝 Contributing
+```sh
+./prepare-release.sh 3.0.1
+git push origin main --tags
+```
 
-We welcome contributions from the community! Here's how you can help:
+GitHub Actions builds the installers and attaches them to a draft release. `notarize.sh` notarizes a macOS `.dmg` if you have an Apple developer account.
 
-### Ways to Contribute
+## Contributing
 
-- 🐛 **Report bugs** - Open an issue with details
-- 💡 **Suggest features** - Share your ideas
-- 🔧 **Submit PRs** - Fix bugs or add features
-- 📖 **Improve docs** - Help others understand Notlok
-- 🌍 **Translations** - Add new languages
-- ⭐ **Star the repo** - Show your support!
+Issues and pull requests are welcome. Run `make qa` before you open one.
 
-### Development Workflow
+## License
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to your branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📄 License
-
-**MIT License - Open Source! 🎉**
-
-Notlok is open-source software licensed under the MIT License. You are free to:
-
-- ✅ Use the software (free tier available)
-- ✅ Modify the source code
-- ✅ Distribute copies
-- ✅ Create derivative works
-- ✅ Use in commercial products
-- ✅ Private use
-
-See the [LICENSE](LICENSE) file for full details.
-
-**Note**: Premium features require a license key. The code is open-source, but commercial use of premium features requires licensing.
-
-## 🔗 Links
-
-- **GitHub**: [github.com/unkownpr/Notlok](https://github.com/unkownpr/Notlok)
-- **Issues**: [Report a Bug](https://github.com/unkownpr/Notlok/issues)
-- **Releases**: [Download Latest](https://github.com/unkownpr/Notlok/releases)
-- **Developer**: [ssilistre.dev](https://ssilistre.dev)
-
-## ⭐ Star History
-
-If you find Notlok useful, please consider giving it a star on GitHub! It helps others discover the project.
-
-[![Star History Chart](https://api.star-history.com/svg?repos=unkownpr/Notlok&type=date&legend=top-left)](https://www.star-history.com/#unkownpr/Notlok&type=date&legend=top-left)
-
-## 🙏 Acknowledgments
-
-- [Whisper AI](https://github.com/openai/whisper) - Speech recognition
-- [Tauri](https://tauri.app/) - Desktop app framework
-- [React](https://react.dev/) - UI framework
-
----
-
-Made with ❤️ by [ssilistre.dev](https://ssilistre.dev)
+[MIT](LICENSE)

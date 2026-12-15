@@ -1,33 +1,33 @@
 {
   "name": "notlok",
-  "description": "AI Destekli Sesli Not Uygulaması - Voice note app with AI transcription",
+  "version": "3.0.0",
+  "description": "Voice notes transcribed on your own computer",
   "private": true,
-  "version": "2.0.6",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
-    "tauri:build:mac:arm": "tauri build --target aarch64-apple-darwin",
-    "tauri:build:mac:intel": "tauri build --target x86_64-apple-darwin",
-    "tauri:build:mac:universal": "tauri build --target universal-apple-darwin",
-    "tauri:build:windows": "tauri build --target x86_64-pc-windows-msvc"
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "lint": "biome ci src tests",
+    "format": "biome check --write src tests",
+    "tauri": "tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2",
+    "@tauri-apps/api": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.0",
     "@tauri-apps/cli": "^2.9.4",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
+    "jsdom": "^31.0.0",
     "typescript": "~5.8.3",
-    "vite": "^7.0.4"
+    "vite": "^7.0.4",
+    "vitest": "^5.0.0"
   }
 }

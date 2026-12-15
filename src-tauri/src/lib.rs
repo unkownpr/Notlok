@@ -1,380 +1,371 @@
-mod audio_capture;
-mod transcription;
+//! Notlok desktop backend: Tauri commands around capture, Whisper, history and the AI report.
+//! Hardware-free logic lives in `notlok-core`.
 
-use audio_capture::{AudioRecorder, AudioDevice};
-use transcription::{TranscriberModel, WhisperTranscriber};
-use std::sync::Mutex;
-use std::path::PathBuf;
-use tauri::{State, AppHandle, Manager, Emitter};
-use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Serialize)]
-pub struct AudioStats {
-    pub average: f32,
-    pub peak: f32,
-    pub silence: f32,
-}
-
-// FFI declarations for permission checks and icon (macOS)
+mod capture;
 #[cfg(target_os = "macos")]
-extern "C" {
-    fn sc_check_screen_recording_permission() -> bool;
-    fn sc_request_screen_recording_permission() -> bool;
-    fn sc_check_microphone_permission() -> i32;
-    fn sc_set_app_icon(data: *const u8, length: i32);
+mod macos;
+
+use capture::{lock, text, Capture};
+use notlok_core::audio::{self, SAMPLE_RATE};
+use notlok_core::history::{History, Record};
+use notlok_core::{ai, models, release};
+use serde::{Deserialize, Serialize};
+use std::io::Write;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager, State};
+use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+
+const KEYCHAIN_SERVICE: &str = "com.notlok.desktop";
+const RELEASES: &str = "https://api.github.com/repos/unkownpr/Notlok/releases/latest";
+/// Whisper ignores input shorter than a second, so short tails are padded with silence.
+const MIN_INPUT: usize = SAMPLE_RATE + SAMPLE_RATE / 10;
+const IDLE: Duration = Duration::from_millis(200);
+/// Local models can take minutes on a long transcript.
+const AI_TIMEOUT: Duration = Duration::from_secs(600);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// A model download may take an hour; it only fails when no data arrives for this long.
+const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
+
+/// Errors reach the UI as short codes it can translate, or as the system's own message.
+type Reply<T> = Result<T, String>;
+
+struct Engine {
+    model: &'static str,
+    context: WhisperContext,
 }
 
-#[derive(Clone, Serialize)]
-pub struct PermissionStatus {
-    pub screen_recording: bool,
-    pub microphone: String, // "granted", "denied", "not_determined"
+struct AppState {
+    engine: Mutex<Option<Engine>>,
+    history: Mutex<History>,
+    /// Stop flag of the recording in progress, kept until its transcript is saved.
+    recording: Mutex<Option<Arc<AtomicBool>>>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-pub struct ModelInfo {
-    pub id: String,
-    pub name: String,
-    pub size: String,
-    pub quality: String,
-    pub url: String,
+// Models
+
+#[derive(Serialize)]
+struct ModelInfo {
+    id: &'static str,
+    name: &'static str,
+    megabytes: u64,
+    recommended: bool,
+    downloaded: bool,
 }
 
-#[derive(Clone, Serialize)]
-pub struct DownloadProgress {
-    pub model_id: String,
-    pub progress: f64,
-    pub downloaded: u64,
-    pub total: u64,
-}
-
-fn get_available_models() -> Vec<ModelInfo> {
-    vec![
-        // Whisper models
-        ModelInfo {
-            id: "whisper-tiny".to_string(),
-            name: "Whisper Tiny".to_string(),
-            size: "75 MB".to_string(),
-            quality: "Hızlı, düşük kalite".to_string(),
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin".to_string(),
-        },
-        ModelInfo {
-            id: "whisper-base".to_string(),
-            name: "Whisper Base".to_string(),
-            size: "142 MB".to_string(),
-            quality: "Dengeli".to_string(),
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin".to_string(),
-        },
-        ModelInfo {
-            id: "whisper-small".to_string(),
-            name: "Whisper Small".to_string(),
-            size: "466 MB".to_string(),
-            quality: "İyi kalite".to_string(),
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin".to_string(),
-        },
-        ModelInfo {
-            id: "whisper-medium".to_string(),
-            name: "Whisper Medium".to_string(),
-            size: "1.5 GB".to_string(),
-            quality: "Çok iyi kalite".to_string(),
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.bin".to_string(),
-        },
-        ModelInfo {
-            id: "whisper-large-v3".to_string(),
-            name: "Whisper Large V3".to_string(),
-            size: "3.1 GB".to_string(),
-            quality: "En iyi kalite".to_string(),
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin".to_string(),
-        },
-    ]
-}
-
-pub struct AppState {
-    recorder: AudioRecorder,
-    transcriber: Mutex<Option<TranscriberModel>>,
-    current_model: Mutex<Option<String>>,
-    language: Mutex<String>,
-    recording_start_time: Mutex<Option<std::time::Instant>>,
-}
-
-fn get_models_dir(app: &AppHandle) -> PathBuf {
-    app.path().app_data_dir().unwrap().join("models")
-}
-
-fn get_model_path(app: &AppHandle, model_id: &str) -> PathBuf {
-    let models_dir = get_models_dir(app);
-    let whisper_id = model_id.strip_prefix("whisper-").unwrap_or(model_id);
-    models_dir.join(format!("ggml-{}.bin", whisper_id))
+fn models_dir(app: &AppHandle) -> Reply<PathBuf> {
+    Ok(app.path().app_data_dir().map_err(text)?.join("models"))
 }
 
 #[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
+fn list_models(app: AppHandle) -> Reply<Vec<ModelInfo>> {
+    let dir = models_dir(&app)?;
+    Ok(models::MODELS
+        .iter()
+        .map(|model| ModelInfo {
+            id: model.id,
+            name: model.name,
+            megabytes: model.bytes / 1_000_000,
+            recommended: model.recommended,
+            downloaded: dir.join(model.file_name()).exists(),
+        })
+        .collect())
 }
 
+/// Downloads to a `.part` file and renames it when complete, so an interrupted download
+/// never looks like a usable model. Progress goes out as the `model-progress` event (0-100).
 #[tauri::command]
-fn list_models(app: AppHandle) -> Vec<ModelInfo> {
-    let models = get_available_models();
-    let _models_dir = get_models_dir(&app);
+async fn download_model(app: AppHandle, id: String) -> Reply<()> {
+    let model = models::find(&id).ok_or("unknown_model")?;
+    let dir = models_dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(text)?;
+    let target = dir.join(model.file_name());
+    let partial = target.with_extension("part");
 
-    models.into_iter().map(|mut m| {
-        let path = get_model_path(&app, &m.id);
-        if path.exists() {
-            m.quality = format!("{} (İndirildi)", m.quality);
+    match fetch_model(&app, model, &partial).await {
+        Ok(()) => std::fs::rename(partial, target).map_err(text),
+        Err(error) => {
+            let _ = std::fs::remove_file(partial);
+            Err(error)
         }
-        m
-    }).collect()
-}
-
-#[tauri::command]
-fn is_model_downloaded(app: AppHandle, model_id: String) -> bool {
-    get_model_path(&app, &model_id).exists()
-}
-
-#[tauri::command]
-async fn download_model(app: AppHandle, model_id: String) -> Result<String, String> {
-    let models = get_available_models();
-    let model = models.iter().find(|m| m.id == model_id)
-        .ok_or_else(|| "Model bulunamadı".to_string())?;
-
-    let models_dir = get_models_dir(&app);
-    std::fs::create_dir_all(&models_dir).map_err(|e| e.to_string())?;
-
-    let target_path = get_model_path(&app, &model_id);
-
-    if target_path.exists() {
-        return Ok("Model zaten indirilmiş".to_string());
     }
+}
 
-    // Download
-    let response = reqwest::get(&model.url).await.map_err(|e| e.to_string())?;
-    let total_size = response.content_length().unwrap_or(0);
+async fn fetch_model(app: &AppHandle, model: &models::Model, partial: &Path) -> Reply<()> {
+    let mut response = reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(DOWNLOAD_STALL)
+        .build()
+        .map_err(text)?
+        .get(model.url())
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(text)?;
+    let total = response.content_length().unwrap_or(model.bytes);
+    let mut file = std::fs::File::create(partial).map_err(text)?;
+    let (mut received, mut shown) = (0u64, u64::MAX);
+    while let Some(chunk) = response.chunk().await.map_err(text)? {
+        file.write_all(&chunk).map_err(text)?;
+        received += chunk.len() as u64;
+        let percent = (received * 100 / total.max(1)).min(100);
+        if percent != shown {
+            shown = percent;
+            let _ = app.emit("model-progress", percent);
+        }
+    }
+    if received != total {
+        return Err("download_incomplete".into());
+    }
+    Ok(())
+}
 
-    let mut file = std::fs::File::create(&target_path).map_err(|e| e.to_string())?;
-    let mut downloaded: u64 = 0;
-    let mut stream = response.bytes_stream();
+#[tauri::command]
+fn delete_model(app: AppHandle, state: State<'_, AppState>, id: String) -> Reply<()> {
+    let model = models::find(&id).ok_or("unknown_model")?;
+    if lock(&state.recording).is_some() {
+        return Err("busy".into());
+    }
+    let mut engine = lock(&state.engine);
+    if engine
+        .as_ref()
+        .is_some_and(|engine| engine.model == model.id)
+    {
+        *engine = None;
+    }
+    std::fs::remove_file(models_dir(&app)?.join(model.file_name())).map_err(text)
+}
 
-    use futures_util::StreamExt;
-    use std::io::Write;
+#[tauri::command]
+async fn load_model(app: AppHandle, id: String) -> Reply<()> {
+    let model = models::find(&id).ok_or("unknown_model")?;
+    let path = models_dir(&app)?.join(model.file_name());
+    // Loading reads up to 3 GB from disk; keep it off the async runtime.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        if lock(&state.recording).is_some() {
+            return Err("busy".to_string());
+        }
+        let mut engine = lock(&state.engine);
+        if engine
+            .as_ref()
+            .is_some_and(|engine| engine.model == model.id)
+        {
+            return Ok(());
+        }
+        if !path.exists() {
+            return Err("model_missing".into());
+        }
+        // Free the previous model before the next one takes its memory.
+        *engine = None;
+        let context = WhisperContext::new_with_params(
+            &path.to_string_lossy(),
+            WhisperContextParameters::default(),
+        )
+        .map_err(text)?;
+        *engine = Some(Engine {
+            model: model.id,
+            context,
+        });
+        Ok(())
+    })
+    .await
+    .map_err(text)?
+}
 
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| e.to_string())?;
-        file.write_all(&chunk).map_err(|e| e.to_string())?;
-        downloaded += chunk.len() as u64;
+// Recording
 
-        let progress = if total_size > 0 {
-            (downloaded as f64 / total_size as f64) * 100.0
-        } else {
-            0.0
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RecordingOptions {
+    device: Option<String>,
+    system_audio: bool,
+    language: String,
+}
+
+#[derive(Clone, Serialize)]
+struct Done {
+    record: Option<Record>,
+    error: Option<String>,
+}
+
+#[tauri::command(async)]
+fn list_input_devices() -> Vec<String> {
+    capture::input_devices()
+}
+
+/// Starts capture and the transcription thread. The UI follows along through the
+/// `recording-level`, `transcript-chunk` and `recording-done` events.
+#[tauri::command(async)]
+fn start_recording(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    options: RecordingOptions,
+) -> Reply<()> {
+    if !models::LANGUAGES.contains(&options.language.as_str()) {
+        return Err("invalid_language".into());
+    }
+    let model = lock(&state.engine)
+        .as_ref()
+        .map(|engine| engine.model)
+        .ok_or("no_model")?;
+    let mut recording = lock(&state.recording);
+    if recording.is_some() {
+        return Err("already_recording".into());
+    }
+    let meter = app.clone();
+    let capture = capture::start(options.device, options.system_audio, move |level| {
+        let _ = meter.emit("recording-level", level);
+    })?;
+    *recording = Some(capture.stop.clone());
+    std::thread::spawn(move || {
+        let mut capture = capture;
+        // A panic must not leave the app "recording" for good with the microphone open.
+        let done = catch_unwind(AssertUnwindSafe(|| {
+            transcribe_recording(&app, &mut capture, model, &options.language)
+        }))
+        .unwrap_or_else(|_| Done {
+            record: None,
+            error: Some("transcription_failed".into()),
+        });
+        capture.finish();
+        *lock(&app.state::<AppState>().recording) = None;
+        let _ = app.emit("recording-done", done);
+    });
+    Ok(())
+}
+
+/// Capture stops at once; `recording-done` follows when the remaining audio is transcribed.
+#[tauri::command]
+fn stop_recording(state: State<'_, AppState>) {
+    if let Some(stop) = lock(&state.recording).as_ref() {
+        stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Transcribes the recording chunk by chunk while it runs. The record is saved after every
+/// chunk, so a crash loses at most the last one.
+fn transcribe_recording(
+    app: &AppHandle,
+    capture: &mut Capture,
+    model: &str,
+    language: &str,
+) -> Done {
+    let state = app.state::<AppState>();
+    let created_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64);
+    let mut record = Record {
+        id: created_ms.to_string(),
+        created_ms,
+        seconds: 0,
+        model: model.to_string(),
+        language: language.to_string(),
+        transcript: String::new(),
+        report: String::new(),
+    };
+    let mut samples = 0;
+    let mut failure = None;
+
+    while failure.is_none() {
+        let stopping = capture.stop.load(Ordering::Relaxed);
+        if stopping {
+            // Once the sources are gone the mixer holds everything that was recorded.
+            capture.finish();
+        }
+        let chunk = {
+            let mut mixer = lock(&capture.mixer);
+            if stopping {
+                Some(mixer.take_rest())
+            } else {
+                mixer.take_chunk(capture.position())
+            }
         };
-        let _ = app.emit("download-progress", DownloadProgress {
-            model_id: model_id.clone(),
-            progress,
-            downloaded,
-            total: total_size,
-        });
-    }
-
-    Ok("Model başarıyla indirildi".to_string())
-}
-
-#[tauri::command]
-async fn load_model(app: AppHandle, state: State<'_, AppState>, model_id: String) -> Result<String, String> {
-    let model_path = get_model_path(&app, &model_id);
-
-    if !model_path.exists() {
-        return Err("Model indirilmemiş".to_string());
-    }
-
-    let path_str = model_path.to_string_lossy().to_string();
-    
-    // Run model loading in a blocking task to avoid blocking the async runtime
-    // Model loading is CPU-intensive and takes time
-    let model_id_clone = model_id.clone();
-    tokio::task::block_in_place(move || {
-        let mut transcriber_guard = state.transcriber.lock().map_err(|e| e.to_string())?;
-
-        let transcriber = WhisperTranscriber::new(&path_str)?;
-        *transcriber_guard = Some(TranscriberModel::Whisper(transcriber));
-
-        *state.current_model.lock().map_err(|e| e.to_string())? = Some(model_id.clone());
-
-        Ok(format!("Model yüklendi: {}", model_id_clone))
-    })
-}
-
-#[tauri::command]
-fn set_language(state: State<'_, AppState>, language: String) -> Result<(), String> {
-    let valid_languages = ["tr", "en", "auto"];
-    if !valid_languages.contains(&language.as_str()) {
-        return Err("Geçersiz dil. tr, en veya auto kullanın".to_string());
-    }
-    *state.language.lock().map_err(|e| e.to_string())? = language;
-    Ok(())
-}
-
-#[tauri::command]
-fn get_current_settings(state: State<'_, AppState>) -> Result<(Option<String>, String), String> {
-    let model = state.current_model.lock().map_err(|e| e.to_string())?.clone();
-    let language = state.language.lock().map_err(|e| e.to_string())?.clone();
-    Ok((model, language))
-}
-
-#[tauri::command]
-fn list_audio_input_devices() -> Result<Vec<AudioDevice>, String> {
-    AudioRecorder::list_input_devices()
-}
-
-#[tauri::command]
-fn list_audio_output_devices() -> Result<Vec<AudioDevice>, String> {
-    AudioRecorder::list_output_devices()
-}
-
-#[tauri::command]
-fn set_input_device(state: State<'_, AppState>, device_id: Option<String>) -> Result<(), String> {
-    state.recorder.set_input_device(device_id);
-    Ok(())
-}
-
-#[tauri::command]
-fn get_input_device(state: State<'_, AppState>) -> Result<Option<String>, String> {
-    Ok(state.recorder.get_input_device())
-}
-
-#[tauri::command]
-fn start_recording(state: State<'_, AppState>) -> Result<(), String> {
-    // Start recording timer
-    let mut start_time = state.recording_start_time.lock().map_err(|e| e.to_string())?;
-    *start_time = Some(std::time::Instant::now());
-    
-    state.recorder.start_recording()
-}
-
-#[tauri::command]
-fn get_recording_duration(state: State<'_, AppState>) -> Result<f64, String> {
-    let start_time = state.recording_start_time.lock().map_err(|e| e.to_string())?;
-    
-    if let Some(start) = *start_time {
-        let duration = start.elapsed().as_secs_f64();
-        Ok(duration)
-    } else {
-        Ok(0.0)
-    }
-}
-
-
-#[tauri::command]
-fn get_audio_buffer_size(state: State<'_, AppState>) -> Result<usize, String> {
-    let buffer = state.recorder.get_audio_buffer();
-    Ok(buffer.len())
-}
-
-#[tauri::command]
-fn get_audio_stats(state: State<'_, AppState>) -> Result<AudioStats, String> {
-    let buffer = state.recorder.get_audio_buffer();
-    
-    if buffer.is_empty() {
-        return Ok(AudioStats {
-            average: 0.0,
-            peak: 0.0,
-            silence: 100.0,
-        });
-    }
-    
-    // Calculate average absolute value (volume)
-    let sum: f32 = buffer.iter().map(|s| s.abs()).sum();
-    let average = sum / buffer.len() as f32;
-    
-    // Calculate peak
-    let peak = buffer.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
-    
-    // Calculate silence percentage (samples below threshold)
-    let silence_threshold = 0.01f32;
-    let silent_samples = buffer.iter().filter(|s| s.abs() < silence_threshold).count();
-    let silence = (silent_samples as f32 / buffer.len() as f32) * 100.0;
-    
-    Ok(AudioStats {
-        average,
-        peak,
-        silence,
-    })
-}
-
-#[tauri::command]
-async fn stop_recording_only(state: State<'_, AppState>) -> Result<(), String> {
-    // Reset recording timer
-    let mut start_time = state.recording_start_time.lock().map_err(|e| e.to_string())?;
-    *start_time = None;
-    
-    // Non-blocking stop - just set the flag
-    let _ = state.recorder.stop_recording();
-    Ok(())
-}
-
-#[tauri::command]
-async fn transcribe_audio(state: State<'_, AppState>) -> Result<String, String> {
-    // Get the recorded audio buffer
-    let audio_data = state.recorder.get_audio_buffer();
-
-    let audio_to_use = if audio_data.is_empty() {
-        // Use placeholder if no actual audio recorded yet
-        vec![0.0; 16000 * 5]
-    } else {
-        audio_data
-    };
-
-    // Run transcription in a blocking context to avoid blocking the async runtime
-    tokio::task::block_in_place(|| {
-        let mut transcriber = state.transcriber.lock().map_err(|e| e.to_string())?;
-        if let Some(t) = transcriber.as_mut() {
-            return t.transcribe(&audio_to_use);
+        let Some(mut chunk) = chunk else {
+            std::thread::sleep(IDLE);
+            continue;
+        };
+        samples += chunk.len();
+        record.seconds = (samples / SAMPLE_RATE) as u32;
+        if !audio::is_silent(&chunk) {
+            chunk.resize(chunk.len().max(MIN_INPUT), 0.0);
+            failure = transcribe(&state, &chunk, language)
+                .and_then(|words| {
+                    if words.is_empty() {
+                        return Ok(());
+                    }
+                    let _ = app.emit("transcript-chunk", &words);
+                    if !record.transcript.is_empty() {
+                        record.transcript.push(' ');
+                    }
+                    record.transcript.push_str(&words);
+                    lock(&state.history).put(record.clone()).map_err(text)
+                })
+                .err();
         }
-        Ok("Kayıt durduruldu. Model yüklenmemiş, transkript yok.".to_string())
-    })
-}
-
-#[tauri::command]
-fn stop_recording(state: State<'_, AppState>) -> Result<String, String> {
-    state.recorder.stop_recording()?;
-
-    // Get the recorded audio buffer
-    let audio_data = state.recorder.get_audio_buffer();
-
-    let audio_to_use = if audio_data.is_empty() {
-        // Use placeholder if no actual audio recorded yet
-        vec![0.0; 16000 * 5]
-    } else {
-        audio_data
-    };
-
-    let mut transcriber = state.transcriber.lock().map_err(|e| e.to_string())?;
-    if let Some(t) = transcriber.as_mut() {
-        return t.transcribe(&audio_to_use);
+        if stopping {
+            break;
+        }
     }
 
-    Ok("Kayıt durduruldu. Model yüklenmemiş, transkript yok.".to_string())
+    let saved = !record.transcript.is_empty();
+    if saved && failure.is_none() {
+        // Stores the final duration.
+        failure = lock(&state.history).put(record.clone()).err().map(text);
+    }
+    Done {
+        record: saved.then_some(record),
+        error: failure,
+    }
+}
+
+fn transcribe(state: &AppState, samples: &[f32], language: &str) -> Reply<String> {
+    let engine = lock(&state.engine);
+    let context = &engine.as_ref().ok_or("no_model")?.context;
+    let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    // "auto" makes Whisper detect the language.
+    params.set_language(Some(language));
+    params.set_print_special(false);
+    params.set_print_progress(false);
+    params.set_print_realtime(false);
+    params.set_print_timestamps(false);
+
+    // ponytail: a new state per chunk costs one allocation every ~20 s. Keep one per recording if profiles show it.
+    let mut whisper = context.create_state().map_err(text)?;
+    whisper.full(params, samples).map_err(text)?;
+    let mut words = String::new();
+    for segment in 0..whisper.full_n_segments().map_err(text)? {
+        words.push_str(&whisper.full_get_segment_text(segment).map_err(text)?);
+    }
+    Ok(words.trim().to_string())
+}
+
+// Permissions
+
+#[derive(Serialize)]
+struct Permissions {
+    /// "granted", "denied" or "unknown" (not asked yet).
+    microphone: &'static str,
+    screen: bool,
 }
 
 #[tauri::command]
-fn check_permissions() -> PermissionStatus {
+fn permissions() -> Permissions {
     #[cfg(target_os = "macos")]
     {
-        let screen = unsafe { sc_check_screen_recording_permission() };
-        let mic = unsafe { sc_check_microphone_permission() };
-        let mic_status = match mic {
-            1 => "granted",
-            0 => "not_determined",
-            _ => "denied",
-        };
-        PermissionStatus {
-            screen_recording: screen,
-            microphone: mic_status.to_string(),
+        Permissions {
+            microphone: macos::microphone_permission(),
+            screen: macos::screen_recording_allowed(),
         }
     }
     #[cfg(not(target_os = "macos"))]
     {
-        PermissionStatus {
-            screen_recording: true,
-            microphone: "granted".to_string(),
+        Permissions {
+            microphone: "granted",
+            screen: true,
         }
     }
 }
@@ -383,7 +374,7 @@ fn check_permissions() -> PermissionStatus {
 fn request_screen_permission() -> bool {
     #[cfg(target_os = "macos")]
     {
-        unsafe { sc_request_screen_recording_permission() }
+        macos::request_screen_recording()
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -392,126 +383,182 @@ fn request_screen_permission() -> bool {
 }
 
 #[tauri::command]
-fn open_system_preferences() {
-    let _ = tauri_plugin_opener::open_url(
-        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
-        None::<&str>,
-    );
+fn open_privacy_settings(pane: String) -> Reply<()> {
+    let url = match (std::env::consts::OS, pane.as_str()) {
+        ("macos", "microphone") => {
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+        }
+        ("macos", "screen") => {
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        }
+        ("windows", "microphone") => "ms-settings:privacy-microphone",
+        _ => return Err("unsupported".into()),
+    };
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(text)
+}
+
+// History
+
+#[tauri::command]
+fn history_list(state: State<'_, AppState>) -> Reply<Vec<Record>> {
+    lock(&state.history).list().map_err(text)
 }
 
 #[tauri::command]
-fn open_microphone_preferences() {
-    let _ = tauri_plugin_opener::open_url(
-        "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
-        None::<&str>,
-    );
+fn history_remove(state: State<'_, AppState>, id: String) -> Reply<()> {
+    lock(&state.history).remove(&id).map_err(text)
 }
 
+#[tauri::command]
+fn history_clear(state: State<'_, AppState>) -> Reply<()> {
+    lock(&state.history).clear().map_err(text)
+}
 
+/// Takes over records that older versions kept in the webview's localStorage.
+#[tauri::command]
+fn history_import(state: State<'_, AppState>, records: Vec<Record>) -> Reply<usize> {
+    lock(&state.history).import(records).map_err(text)
+}
+
+// AI report
+
+/// API keys live in the system keychain, one per endpoint. A keychain that cannot be read
+/// counts as "no key": the provider then answers with its own authentication error.
+fn api_key(base_url: &str) -> Option<String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, ai::account(base_url))
+        .and_then(|entry| entry.get_password())
+        .ok()
+}
+
+/// Stores the key for an endpoint; an empty key removes it.
+#[tauri::command(async)]
+fn set_api_key(base_url: String, key: String) -> Reply<()> {
+    ai::endpoint(&base_url, "")?;
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, ai::account(&base_url)).map_err(text)?;
+    if !key.trim().is_empty() {
+        return entry.set_password(key.trim()).map_err(text);
+    }
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(text(error)),
+    }
+}
+
+#[tauri::command(async)]
+fn has_api_key(base_url: String) -> bool {
+    api_key(&base_url).is_some()
+}
+
+async fn ai_request(base_url: &str, path: &str, body: Option<serde_json::Value>) -> Reply<String> {
+    let url = ai::endpoint(base_url, path)?;
+    let client = reqwest::Client::builder()
+        .timeout(AI_TIMEOUT)
+        // A redirect could carry the transcript to an address `ai::endpoint` never checked.
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(text)?;
+    let mut request = match body {
+        Some(body) => client.post(url).json(&body),
+        None => client.get(url),
+    };
+    if let Some(key) = api_key(base_url) {
+        request = request.bearer_auth(key);
+    }
+    request
+        .send()
+        .await
+        .map_err(text)?
+        .text()
+        .await
+        .map_err(text)
+}
+
+#[tauri::command]
+async fn ai_models(base_url: String) -> Reply<Vec<String>> {
+    ai::parse_models(&ai_request(&base_url, "models", None).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReportRequest {
+    base_url: String,
+    model: String,
+    instruction: String,
+    record_id: String,
+}
+
+/// Sends a stored transcript to the chosen endpoint and saves the report on its record.
+#[tauri::command]
+async fn generate_report(state: State<'_, AppState>, request: ReportRequest) -> Reply<String> {
+    let record = lock(&state.history)
+        .get(&request.record_id)
+        .map_err(text)?
+        .ok_or("unknown_record")?;
+    let body = ai::chat_body(&request.model, &request.instruction, &record.transcript);
+    let reply = ai_request(&request.base_url, "chat/completions", Some(body)).await?;
+    let report = ai::parse_chat(&reply)?;
+    lock(&state.history)
+        .set_report(&record.id, &report)
+        .map_err(text)?;
+    Ok(report)
+}
+
+// Updates
+
+/// The latest released version when it is newer than this build.
+#[tauri::command]
+async fn newer_version(app: AppHandle) -> Reply<Option<String>> {
+    let reply = reqwest::Client::new()
+        .get(RELEASES)
+        .header("User-Agent", "Notlok")
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+        .map_err(text)?
+        .text()
+        .await
+        .map_err(text)?;
+    Ok(release::newer(
+        &reply,
+        &app.package_info().version.to_string(),
+    ))
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app_state = AppState {
-        recorder: AudioRecorder::new(),
-        transcriber: Mutex::new(None),
-        current_model: Mutex::new(None),
-        language: Mutex::new("tr".to_string()),
-        recording_start_time: Mutex::new(None),
-    };
-
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(app_state)
         .setup(|app| {
+            let history = History::new(app.path().app_data_dir()?.join("history.json"));
+            app.manage(AppState {
+                engine: Mutex::default(),
+                history: Mutex::new(history),
+                recording: Mutex::default(),
+            });
             #[cfg(target_os = "macos")]
-            {
-                use tauri::menu::{Menu, Submenu, PredefinedMenuItem, AboutMetadata};
-
-                // Set NSApplication icon directly via Swift — most reliable for dev mode
-                const ICON_ICNS: &[u8] = include_bytes!("../icons/icon.icns");
-                unsafe { sc_set_app_icon(ICON_ICNS.as_ptr(), ICON_ICNS.len() as i32) };
-
-                // Also pass icon to AboutMetadata (fallback)
-                let icon = tauri::image::Image::from_bytes(
-                    include_bytes!("../icons/icon.png")
-                ).ok();
-
-                // App menu
-                let about = PredefinedMenuItem::about(
-                    app,
-                    Some("About Notlok"),
-                    Some(AboutMetadata {
-                        name: Some("Notlok".to_string()),
-                        version: Some("2.0.6".to_string()),
-                        copyright: Some("Copyright © 2026 ssilistre".to_string()),
-                        website: Some("https://ssilistre.dev".to_string()),
-                        website_label: Some("ssilistre.dev".to_string()),
-                        icon,
-                        ..Default::default()
-                    }),
-                )?;
-                let sep1 = PredefinedMenuItem::separator(app)?;
-                let services = PredefinedMenuItem::services(app, None)?;
-                let sep2 = PredefinedMenuItem::separator(app)?;
-                let hide = PredefinedMenuItem::hide(app, None)?;
-                let hide_others = PredefinedMenuItem::hide_others(app, None)?;
-                let show_all = PredefinedMenuItem::show_all(app, None)?;
-                let sep3 = PredefinedMenuItem::separator(app)?;
-                let quit = PredefinedMenuItem::quit(app, Some("Quit Notlok"))?;
-                let app_menu = Submenu::with_items(
-                    app, "Notlok", true,
-                    &[&about, &sep1, &services, &sep2, &hide, &hide_others, &show_all, &sep3, &quit],
-                )?;
-
-                // Edit menu
-                let undo = PredefinedMenuItem::undo(app, None)?;
-                let redo = PredefinedMenuItem::redo(app, None)?;
-                let sep4 = PredefinedMenuItem::separator(app)?;
-                let cut = PredefinedMenuItem::cut(app, None)?;
-                let copy = PredefinedMenuItem::copy(app, None)?;
-                let paste = PredefinedMenuItem::paste(app, None)?;
-                let select_all = PredefinedMenuItem::select_all(app, None)?;
-                let edit_menu = Submenu::with_items(
-                    app, "Edit", true,
-                    &[&undo, &redo, &sep4, &cut, &copy, &paste, &select_all],
-                )?;
-
-                // Window menu
-                let minimize = PredefinedMenuItem::minimize(app, None)?;
-                let close = PredefinedMenuItem::close_window(app, None)?;
-                let window_menu = Submenu::with_items(
-                    app, "Window", true,
-                    &[&minimize, &close],
-                )?;
-
-                let menu = Menu::with_items(app, &[&app_menu, &edit_menu, &window_menu])?;
-                app.set_menu(menu)?;
-            }
+            macos::install_menu(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            greet,
-            list_audio_input_devices,
-            list_audio_output_devices,
-            set_input_device,
-            get_input_device,
+            list_models,
+            download_model,
+            delete_model,
+            load_model,
+            list_input_devices,
             start_recording,
             stop_recording,
-            stop_recording_only,
-            transcribe_audio,
-            get_audio_buffer_size,
-            get_audio_stats,
-            get_recording_duration,
-            list_models,
-            is_model_downloaded,
-            download_model,
-            load_model,
-            set_language,
-            get_current_settings,
-            check_permissions,
+            permissions,
             request_screen_permission,
-            open_system_preferences,
-            open_microphone_preferences
+            open_privacy_settings,
+            history_list,
+            history_remove,
+            history_clear,
+            history_import,
+            set_api_key,
+            has_api_key,
+            ai_models,
+            generate_report,
+            newer_version,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

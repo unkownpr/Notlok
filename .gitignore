@@ -24,7 +24,6 @@ dist-ssr
 *.sw?
 
 # Project specific
-php web api/
 
 # Sensitive credentials (NEVER commit these)
 .config
@@ -35,3 +34,7 @@ php web api/
 # Large model files (download separately)
 src-tauri/models/*.bin
 src-tauri/target/
+
+# Local work areas
+plans/
+.wt/
