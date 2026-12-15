@@ -6,7 +6,7 @@ use notlok_core::audio::{Mixer, Resampler, Source, SAMPLE_RATE};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 const TICK: Duration = Duration::from_millis(100);
@@ -21,9 +21,19 @@ pub struct Capture {
     pub mixer: Arc<Mutex<Mixer>>,
     pub stop: Arc<AtomicBool>,
     started: Instant,
+    sources: Vec<JoinHandle<()>>,
 }
 
 impl Capture {
+    /// Ends every source and waits for it, so the mixer holds the last samples and the
+    /// devices are free for the next recording.
+    pub fn finish(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        for source in self.sources.drain(..) {
+            let _ = source.join();
+        }
+    }
+
     /// Timeline position of the clock, in samples.
     pub fn position(&self) -> usize {
         position(self.started)
@@ -55,10 +65,11 @@ pub fn start(
     system_audio: bool,
     on_level: impl Fn(f32) + Send + 'static,
 ) -> Result<Capture, String> {
-    let capture = Capture {
+    let mut capture = Capture {
         mixer: Arc::default(),
         stop: Arc::default(),
         started: Instant::now(),
+        sources: Vec::new(),
     };
     let sink = |source| Sink {
         mixer: capture.mixer.clone(),
@@ -68,28 +79,37 @@ pub fn start(
     let (ready, started) = channel();
 
     let (microphone_sink, mixer) = (sink(Source::Microphone), capture.mixer.clone());
-    spawn(
+    let mut sources = vec![spawn(
         capture.stop.clone(),
         ready.clone(),
         move || microphone(device.as_deref(), microphone_sink),
-        move || on_level(lock(&mixer).take_peak()),
-    );
+        move || {
+            // The lock is released before the event goes out: audio callbacks wait on it.
+            let peak = lock(&mixer).take_peak();
+            on_level(peak);
+        },
+    )];
     if system_audio {
         let system_sink = sink(Source::System);
-        spawn(
+        sources.push(spawn(
             capture.stop.clone(),
             ready.clone(),
             move || system(system_sink),
             || {},
-        );
+        ));
     }
     drop(ready);
+    capture.sources = sources;
 
-    for result in started {
-        if let Err(error) = result {
-            capture.stop.store(true, Ordering::Relaxed);
-            return Err(error);
-        }
+    // A source that panicked while opening reports nothing; that is a failure too.
+    let results: Vec<Result<(), String>> = started.iter().collect();
+    let failure = results
+        .iter()
+        .find_map(|result| result.clone().err())
+        .or_else(|| (results.len() < capture.sources.len()).then(|| "capture_failed".into()));
+    if let Some(error) = failure {
+        capture.finish();
+        return Err(error);
     }
     Ok(capture)
 }
@@ -101,7 +121,7 @@ fn spawn<G>(
     ready: Sender<Result<(), String>>,
     open: impl FnOnce() -> Result<G, String> + Send + 'static,
     tick: impl Fn() + Send + 'static,
-) {
+) -> JoinHandle<()> {
     thread::spawn(move || {
         let source = open();
         let _ = ready.send(source.as_ref().map(|_| ()).map_err(String::clone));
@@ -110,7 +130,7 @@ fn spawn<G>(
             thread::sleep(TICK);
             tick();
         }
-    });
+    })
 }
 
 fn microphone(name: Option<&str>, sink: Sink) -> Result<cpal::Stream, String> {

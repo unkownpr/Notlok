@@ -110,6 +110,8 @@ const tr = {
     unknown_record: "Kayıt bulunamadı.",
     unsupported: "Bu işletim sisteminde desteklenmiyor.",
     no_speech: "Kayıtta konuşma bulunamadı.",
+    capture_failed: "Ses kaydı başlatılamadı.",
+    transcription_failed: "Yazıya dökme beklenmedik biçimde durdu. O ana kadarki yazı Geçmiş'te.",
   } as Record<string, string>,
 };
 
@@ -224,6 +226,8 @@ const en: typeof tr = {
     unknown_record: "Recording not found.",
     unsupported: "Not supported on this operating system.",
     no_speech: "No speech was found in the recording.",
+    capture_failed: "Audio capture could not start.",
+    transcription_failed: "Transcription stopped unexpectedly. The text so far is in History.",
   },
 };
 

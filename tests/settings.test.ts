@@ -101,6 +101,18 @@ test("version 2 recordings are converted, empty ones are dropped", () => {
   ]);
 });
 
+test("a version 2 recording with an odd id still gets a whole, non-negative time", () => {
+  localStorage.setItem(
+    "notlok-history",
+    JSON.stringify([
+      { id: "12.7", transcript: "kesirli" },
+      { id: "-5", transcript: "eksi" },
+      { id: "abc", transcript: "sayı değil" },
+    ]),
+  );
+  expect(legacyHistory(localStorage).map((record) => record.created_ms)).toEqual([12, 0, 0]);
+});
+
 test("a broken or foreign history value gives no recordings", () => {
   expect(legacyHistory(localStorage)).toEqual([]);
   localStorage.setItem("notlok-history", "[broken");

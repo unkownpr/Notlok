@@ -59,7 +59,9 @@ export function useApp() {
 
   useEffect(() => {
     const refreshPermissions = () => api.permissions().then(setPermissions).catch(fail);
+    // A failed move is reported, but never hides the recordings the backend already has.
     migrate()
+      .catch(fail)
       .then(() => api.historyList())
       .then(setHistory)
       .catch(fail);
@@ -155,9 +157,11 @@ export function useApp() {
     },
 
     start() {
-      setNotice("");
       setLive("");
       setCurrentId("");
+      // macOS hands a denied microphone silence instead of an error.
+      if (permissions.microphone === "denied") return setNotice("no_microphone");
+      setNotice("");
       setPhase("starting");
       api
         .startRecording({

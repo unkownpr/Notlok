@@ -34,14 +34,9 @@
     "macOS": {
       "minimumSystemVersion": "13.0",
       "entitlements": "./entitlements.plist",
-      "exceptionDomain": null,
-      "frameworks": [],
-      "providerShortName": null,
       "signingIdentity": "-",
       "infoPlist": "./Info.plist",
       "hardenedRuntime": true
-    },
-    "iOS": {},
-    "android": {}
+    }
   }
 }

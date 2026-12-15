@@ -11,7 +11,8 @@ use notlok_core::history::{History, Record};
 use notlok_core::{ai, models, release};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
-use std::path::PathBuf;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -25,6 +26,9 @@ const MIN_INPUT: usize = SAMPLE_RATE + SAMPLE_RATE / 10;
 const IDLE: Duration = Duration::from_millis(200);
 /// Local models can take minutes on a long transcript.
 const AI_TIMEOUT: Duration = Duration::from_secs(600);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// A model download may take an hour; it only fails when no data arrives for this long.
+const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
 
 /// Errors reach the UI as short codes it can translate, or as the system's own message.
 type Reply<T> = Result<T, String>;
@@ -81,26 +85,42 @@ async fn download_model(app: AppHandle, id: String) -> Reply<()> {
     let target = dir.join(model.file_name());
     let partial = target.with_extension("part");
 
-    let mut response = reqwest::get(model.url())
+    match fetch_model(&app, model, &partial).await {
+        Ok(()) => std::fs::rename(partial, target).map_err(text),
+        Err(error) => {
+            let _ = std::fs::remove_file(partial);
+            Err(error)
+        }
+    }
+}
+
+async fn fetch_model(app: &AppHandle, model: &models::Model, partial: &Path) -> Reply<()> {
+    let mut response = reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(DOWNLOAD_STALL)
+        .build()
+        .map_err(text)?
+        .get(model.url())
+        .send()
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(text)?;
-    let total = response.content_length();
-    let mut file = std::fs::File::create(&partial).map_err(text)?;
+    let total = response.content_length().unwrap_or(model.bytes);
+    let mut file = std::fs::File::create(partial).map_err(text)?;
     let (mut received, mut shown) = (0u64, u64::MAX);
     while let Some(chunk) = response.chunk().await.map_err(text)? {
         file.write_all(&chunk).map_err(text)?;
         received += chunk.len() as u64;
-        let percent = (received * 100 / total.unwrap_or(model.bytes).max(1)).min(100);
+        let percent = (received * 100 / total.max(1)).min(100);
         if percent != shown {
             shown = percent;
             let _ = app.emit("model-progress", percent);
         }
     }
-    if total.is_some_and(|total| total != received) {
+    if received != total {
         return Err("download_incomplete".into());
     }
-    std::fs::rename(partial, target).map_err(text)
+    Ok(())
 }
 
 #[tauri::command]
@@ -172,7 +192,7 @@ struct Done {
     error: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_input_devices() -> Vec<String> {
     capture::input_devices()
 }
@@ -201,7 +221,20 @@ fn start_recording(
         let _ = meter.emit("recording-level", level);
     })?;
     *recording = Some(capture.stop.clone());
-    std::thread::spawn(move || transcribe_recording(&app, &capture, model, &options.language));
+    std::thread::spawn(move || {
+        let mut capture = capture;
+        // A panic must not leave the app "recording" for good with the microphone open.
+        let done = catch_unwind(AssertUnwindSafe(|| {
+            transcribe_recording(&app, &mut capture, model, &options.language)
+        }))
+        .unwrap_or_else(|_| Done {
+            record: None,
+            error: Some("transcription_failed".into()),
+        });
+        capture.finish();
+        *lock(&app.state::<AppState>().recording) = None;
+        let _ = app.emit("recording-done", done);
+    });
     Ok(())
 }
 
@@ -215,7 +248,12 @@ fn stop_recording(state: State<'_, AppState>) {
 
 /// Transcribes the recording chunk by chunk while it runs. The record is saved after every
 /// chunk, so a crash loses at most the last one.
-fn transcribe_recording(app: &AppHandle, capture: &Capture, model: &str, language: &str) {
+fn transcribe_recording(
+    app: &AppHandle,
+    capture: &mut Capture,
+    model: &str,
+    language: &str,
+) -> Done {
     let state = app.state::<AppState>();
     let created_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -234,6 +272,10 @@ fn transcribe_recording(app: &AppHandle, capture: &Capture, model: &str, languag
 
     while failure.is_none() {
         let stopping = capture.stop.load(Ordering::Relaxed);
+        if stopping {
+            // Once the sources are gone the mixer holds everything that was recorded.
+            capture.finish();
+        }
         let chunk = {
             let mut mixer = lock(&capture.mixer);
             if stopping {
@@ -269,20 +311,15 @@ fn transcribe_recording(app: &AppHandle, capture: &Capture, model: &str, languag
         }
     }
 
-    capture.stop.store(true, Ordering::Relaxed);
     let saved = !record.transcript.is_empty();
     if saved && failure.is_none() {
         // Stores the final duration.
         failure = lock(&state.history).put(record.clone()).err().map(text);
     }
-    *lock(&state.recording) = None;
-    let _ = app.emit(
-        "recording-done",
-        Done {
-            record: saved.then_some(record),
-            error: failure,
-        },
-    );
+    Done {
+        record: saved.then_some(record),
+        error: failure,
+    }
 }
 
 fn transcribe(state: &AppState, samples: &[f32], language: &str) -> Reply<String> {
@@ -416,6 +453,8 @@ async fn ai_request(base_url: &str, path: &str, body: Option<serde_json::Value>)
     let url = ai::endpoint(base_url, path)?;
     let client = reqwest::Client::builder()
         .timeout(AI_TIMEOUT)
+        // A redirect could carry the transcript to an address `ai::endpoint` never checked.
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(text)?;
     let mut request = match body {

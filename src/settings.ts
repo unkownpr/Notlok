@@ -89,7 +89,8 @@ export function legacyHistory(store: Store = localStorage): HistoryRecord[] {
     .filter((record) => record.id && record.transcript)
     .map((record) => ({
       id: String(record.id),
-      created_ms: Date.parse(record.date ?? "") || Number(record.id) || 0,
+      // The backend takes whole, non-negative milliseconds only.
+      created_ms: Math.max(0, Math.trunc(Date.parse(record.date ?? "") || Number(record.id) || 0)),
       seconds: 0,
       model: (record.model ?? "").replace(/^whisper-/, ""),
       language: record.language ?? "",

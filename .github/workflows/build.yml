@@ -82,6 +82,7 @@ jobs:
           path: artifacts
           merge-multiple: true
       # A draft: the release goes public once someone has tried the installers.
-      - run: gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes
+      # Artifacts keep their bundle folders (msi/, nsis/), so the files are collected first.
+      - run: find artifacts -type f -print0 | xargs -0 gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

@@ -229,6 +229,7 @@ test("version 2 data stays in localStorage when the backend refuses it", async (
     JSON.stringify([{ id: "1700000000000", transcript: "eski kayıt" }]),
   );
   await mount({
+    history_list: () => [RECORD],
     history_import: () => {
       throw "disk full";
     },
@@ -236,4 +237,17 @@ test("version 2 data stays in localStorage when the backend refuses it", async (
 
   expect(localStorage.getItem("notlok-history")).toContain("eski kayıt");
   expect(document.querySelector("[role=alert]")?.textContent).toContain("disk full");
+  // The recordings the backend already has are still listed.
+  await click("Geçmiş");
+  expect(document.querySelectorAll("details")).toHaveLength(1);
+});
+
+test("a denied microphone stops the recording before it starts", async () => {
+  await mount({ permissions: () => ({ microphone: "denied", screen: true }) });
+  await click("Kaydı başlat");
+
+  expect(sent("start_recording")).toEqual([]);
+  expect(document.querySelector("[role=alert]")?.textContent).toContain(
+    "Mikrofon bulunamadı ya da mikrofon izni verilmedi.",
+  );
 });
